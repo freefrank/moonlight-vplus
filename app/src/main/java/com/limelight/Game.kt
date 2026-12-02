@@ -2828,7 +2828,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
             val connection = conn ?: return@runOnUiThread
             stopConnection(StreamStopReason.CONNECTION_TERMINATED)
             // While the host is unreachable every network stage can fail; keep trying.
-            if (KeepConnectionPolicy.shouldRetryStageFailure(keepConnectionAttempt, portFlags) &&
+            if (KeepConnectionPolicy.shouldRetryStageFailure(keepConnectionAttempt, portFlags, errorCode) &&
                 scheduleKeepConnectionRetry("$stage failed: $errorCode")
             ) return@runOnUiThread
             Thread { connectionCallbackHandler.stageFailed(stage, portFlags, errorCode, connection) }.start()

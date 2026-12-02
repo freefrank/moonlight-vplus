@@ -20,11 +20,15 @@ internal object KeepConnectionPolicy {
             errorCode != MoonBridge.ML_ERROR_FRAME_CONVERSION &&
             errorCode != MoonBridge.ML_ERROR_PROTECTED_CONTENT
 
+    /** Host answers that mean "busy, try again": a handshake in progress or the old session not gone yet. */
+    private val TRANSIENT_HOST_ERRORS = setOf(409, 503)
+
     /**
      * Whether a failed connection attempt should be retried. Only reconnects after a lost
-     * stream qualify; a failing first launch shows its error as usual. Failures without
-     * port flags (not paired, app missing, host-side errors) cannot be fixed by retrying.
+     * stream qualify; a failing first launch shows its error as usual. Network failures carry
+     * port flags; a host still tearing down the lost session answers 409 or 503. Other
+     * failures (not paired, app missing) cannot be fixed by retrying.
      */
-    fun shouldRetryStageFailure(attempt: Int, portFlags: Int): Boolean =
-        attempt > 0 && portFlags != 0
+    fun shouldRetryStageFailure(attempt: Int, portFlags: Int, errorCode: Int): Boolean =
+        attempt > 0 && (portFlags != 0 || errorCode in TRANSIENT_HOST_ERRORS)
 }

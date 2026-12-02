@@ -25,12 +25,17 @@ class KeepConnectionPolicyTest {
     @Test
     fun `only network failures during a reconnect are retried`() {
         val httpPorts = MoonBridge.ML_PORT_FLAG_TCP_47984 or MoonBridge.ML_PORT_FLAG_TCP_47989
-        assertTrue(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 1, portFlags = httpPorts))
-        assertTrue(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 7, portFlags = httpPorts))
+        assertTrue(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 1, portFlags = httpPorts, errorCode = 0))
+        assertTrue(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 7, portFlags = httpPorts, errorCode = 0))
+        // The host is still tearing down the lost session.
+        assertTrue(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 2, portFlags = 0, errorCode = 409))
+        assertTrue(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 2, portFlags = 0, errorCode = 503))
         // First launch: show the error instead of looping.
-        assertFalse(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 0, portFlags = httpPorts))
-        // Not paired, app missing, host errors: retrying cannot help.
-        assertFalse(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 3, portFlags = 0))
+        assertFalse(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 0, portFlags = httpPorts, errorCode = 0))
+        assertFalse(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 0, portFlags = 0, errorCode = 503))
+        // Not paired, app missing: retrying cannot help.
+        assertFalse(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 3, portFlags = 0, errorCode = 0))
+        assertFalse(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 3, portFlags = 0, errorCode = 403))
     }
 
     @Test
