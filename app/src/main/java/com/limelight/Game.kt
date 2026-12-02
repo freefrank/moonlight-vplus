@@ -2820,8 +2820,10 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
             if (!streamSession.hasAttemptedConnection || destroying || isFinishing) return@runOnUiThread
             val connection = conn ?: return@runOnUiThread
             stopConnection(StreamStopReason.CONNECTION_TERMINATED)
-            // While the host is unreachable every stage can fail; keep trying.
-            if (scheduleKeepConnectionRetry("$stage failed: $errorCode")) return@runOnUiThread
+            // While the host is unreachable every network stage can fail; keep trying.
+            if (KeepConnectionPolicy.shouldRetryStageFailure(keepConnectionAttempt, portFlags) &&
+                scheduleKeepConnectionRetry("$stage failed: $errorCode")
+            ) return@runOnUiThread
             Thread { connectionCallbackHandler.stageFailed(stage, portFlags, errorCode, connection) }.start()
         }
     }

@@ -19,4 +19,12 @@ internal object KeepConnectionPolicy {
         errorCode != MoonBridge.ML_ERROR_GRACEFUL_TERMINATION &&
             errorCode != MoonBridge.ML_ERROR_FRAME_CONVERSION &&
             errorCode != MoonBridge.ML_ERROR_PROTECTED_CONTENT
+
+    /**
+     * Whether a failed connection attempt should be retried. Only reconnects after a lost
+     * stream qualify; a failing first launch shows its error as usual. Failures without
+     * port flags (not paired, app missing, host-side errors) cannot be fixed by retrying.
+     */
+    fun shouldRetryStageFailure(attempt: Int, portFlags: Int): Boolean =
+        attempt > 0 && portFlags != 0
 }

@@ -23,6 +23,17 @@ class KeepConnectionPolicyTest {
     }
 
     @Test
+    fun `only network failures during a reconnect are retried`() {
+        val httpPorts = MoonBridge.ML_PORT_FLAG_TCP_47984 or MoonBridge.ML_PORT_FLAG_TCP_47989
+        assertTrue(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 1, portFlags = httpPorts))
+        assertTrue(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 7, portFlags = httpPorts))
+        // First launch: show the error instead of looping.
+        assertFalse(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 0, portFlags = httpPorts))
+        // Not paired, app missing, host errors: retrying cannot help.
+        assertFalse(KeepConnectionPolicy.shouldRetryStageFailure(attempt = 3, portFlags = 0))
+    }
+
+    @Test
     fun `retries use a fixed interval`() {
         assertEquals(2_000L, KeepConnectionPolicy.RETRY_DELAY_MS)
     }
