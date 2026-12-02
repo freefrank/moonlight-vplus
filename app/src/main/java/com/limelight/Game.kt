@@ -3580,6 +3580,9 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     }
 
     override fun mouseMove(deltaX: Int, deltaY: Int) {
+        if (::cursorServiceManager.isInitialized &&
+            cursorServiceManager.moveLocalCursorBy(conn, deltaX, deltaY)
+        ) return
         conn?.sendMouseMove(deltaX.toShort(), deltaY.toShort())
     }
 

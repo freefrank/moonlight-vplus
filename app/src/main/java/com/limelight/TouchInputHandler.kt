@@ -393,7 +393,12 @@ class TouchInputHandler(private val game: Game) {
                         correctedDeltaY
                     )
                     if (deltaX.toInt() != 0 || deltaY.toInt() != 0) {
-                        if (game.prefConfig.absoluteMouseMode) {
+                        if (game.cursorServiceManager.moveLocalCursorBy(
+                                game.conn, deltaX.toInt(), deltaY.toInt()
+                            )
+                        ) {
+                            // 本地光标模式下主机不在画面里绘制光标，由本地光标跟随触摸板/鼠标
+                        } else if (game.prefConfig.absoluteMouseMode) {
                             val activeStreamView = game.activeStreamView!!
                             game.conn?.sendMouseMoveAsMousePosition(
                                 deltaX, deltaY,

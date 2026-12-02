@@ -8,8 +8,10 @@ import android.util.LruCache
 import android.view.Gravity
 import android.view.PointerIcon
 import android.widget.FrameLayout
+import com.limelight.binding.input.touch.LocalCursorRenderer
 import com.limelight.binding.input.touch.RelativeTouchContext
 import com.limelight.binding.input.touch.TouchContext
+import com.limelight.nvstream.NvConnection
 import com.limelight.nvstream.jni.MoonBridge
 import com.limelight.preferences.PreferenceConfiguration
 import com.limelight.ui.CursorView
@@ -82,6 +84,8 @@ class CursorServiceManager(
     private var loggedUnsupportedHost = false
     private var cursorUpdateTimeout: Runnable? = null
     private var externalDisplayActive = false
+    /** Single overlay renderer shared by touchscreen contexts and hardware pointer input. */
+    private var localCursorRenderer: LocalCursorRenderer? = null
 
     fun setExternalDisplayActive(active: Boolean) {
         if (externalDisplayActive == active) return
@@ -92,10 +96,13 @@ class CursorServiceManager(
     fun initializeLocalCursorRenderers(width: Int, height: Int) {
         if (cursorOverlay == null) return
 
+        val renderer = localCursorRenderer?.also { it.setViewDimensions(width, height) }
+            ?: LocalCursorRenderer(cursorOverlay, width, height).also { localCursorRenderer = it }
+        val enabled = shouldRenderOverlay()
         for (context in relativeTouchContextMap) {
             if (context is RelativeTouchContext) {
-                context.initializeLocalCursorRenderer(cursorOverlay, width, height)
-                context.setEnableLocalCursorRendering(shouldRenderOverlay())
+                context.attachLocalCursorRenderer(renderer)
+                context.setEnableLocalCursorRendering(enabled)
             }
         }
     }
@@ -103,9 +110,41 @@ class CursorServiceManager(
     fun destroyLocalCursorRenderers() {
         for (context in relativeTouchContextMap) {
             if (context is RelativeTouchContext) {
-                context.destroyLocalCursorRenderer()
+                context.detachLocalCursorRenderer()
             }
         }
+        localCursorRenderer?.let {
+            it.hide()
+            it.destroy()
+        }
+        localCursorRenderer = null
+    }
+
+    /**
+     * Moves the touchpad overlay cursor for relative hardware mouse/touchpad input.
+     *
+     * While the overlay is shown the host stops drawing its cursor into the video,
+     * so hardware pointer motion must move the same overlay the touchscreen moves
+     * and send the absolute position, exactly like touchscreen trackpad motion.
+     * Returns false when the overlay is not in use so callers keep their own path.
+     */
+    fun moveLocalCursorBy(conn: NvConnection?, deltaX: Int, deltaY: Int): Boolean {
+        val renderer = localCursorRenderer ?: return false
+        if (!shouldRenderOverlay()) return false
+
+        val width = streamView.width
+        val height = streamView.height
+        if (width <= 0 || height <= 0) return false
+
+        renderer.updateCursorPosition(deltaX.toFloat(), deltaY.toFloat())
+        val position = renderer.getCursorAbsolutePosition()
+        conn?.sendMousePosition(
+            position[0].toInt().toShort(),
+            position[1].toInt().toShort(),
+            width.toShort(),
+            height.toShort()
+        )
+        return true
     }
 
     fun refreshCursorMode() {
@@ -267,7 +306,8 @@ class CursorServiceManager(
             touchpadEnabled = prefConfig.touchscreenTrackpad,
             localCursorEnabled = prefConfig.enableLocalCursorRendering,
             hasCursorOverlay = cursorOverlay != null,
-            externalDisplayActive = externalDisplayActive
+            externalDisplayActive = externalDisplayActive,
+            rawHardwareTouchpad = !BuildConfig.ROOT_BUILD && prefConfig.optimizeHardwareTouchpad
         )
     }
 
@@ -545,7 +585,8 @@ internal object CursorModePolicy {
         touchpadEnabled: Boolean,
         localCursorEnabled: Boolean,
         hasCursorOverlay: Boolean,
-        externalDisplayActive: Boolean = false
+        externalDisplayActive: Boolean = false,
+        rawHardwareTouchpad: Boolean = false
     ): Boolean {
         // Android may keep the system pointer on the tablet's input display. A
         // PointerIcon on the Presentation cannot move it to the video display.
@@ -554,7 +595,11 @@ internal object CursorModePolicy {
         if (externalDisplayActive) return false
 
         val nativePointer = nativePointerSupported && nativePointerEnabled
-        val touchpadOverlay = touchpadEnabled && localCursorEnabled && hasCursorOverlay
+        // Raw hardware touchpad frames are turned into cursor motion by the host,
+        // so the client cannot mirror that motion in the overlay. Keep the host
+        // cursor in the video so the keyboard touchpad stays visible.
+        val touchpadOverlay = touchpadEnabled && localCursorEnabled && hasCursorOverlay &&
+                !rawHardwareTouchpad
         return nativePointer || touchpadOverlay
     }
 
