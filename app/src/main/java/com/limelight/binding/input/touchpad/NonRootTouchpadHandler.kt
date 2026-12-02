@@ -334,6 +334,19 @@ class NonRootTouchpadHandler(
     }
 
     companion object {
+        /**
+         * Physical size of one touchpad unit in millimeters on each axis, using the
+         * same size detection as the raw touchpad path. Null when the device reports
+         * no position range.
+         */
+        fun millimetersPerUnit(event: MotionEvent): Pair<Float, Float>? {
+            val info = DeviceInfo.from(event) ?: return null
+            val xSpan = info.xRange.max - info.xRange.min + 1f
+            val ySpan = info.yRange.max - info.yRange.min + 1f
+            if (xSpan <= 0f || ySpan <= 0f) return null
+            return info.widthMm / xSpan to info.heightMm / ySpan
+        }
+
         private const val MAX_TOUCHPAD_CONTACTS = 5
         private const val DEFAULT_TOUCHPAD_WIDTH_MM = 92
         private const val DEFAULT_TOUCHPAD_HEIGHT_MM = 54

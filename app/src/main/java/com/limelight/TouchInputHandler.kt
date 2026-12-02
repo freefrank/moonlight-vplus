@@ -163,6 +163,9 @@ class TouchInputHandler(private val game: Game) {
     private var relativeTouchpadRemainderX = 0f
     private var relativeTouchpadRemainderY = 0f
     private var capturedTouchpadScrolling = false
+    private var capturedTouchpadScrollPointers = 0
+    private var capturedTouchpadLastXMm = 0f
+    private var capturedTouchpadLastYMm = 0f
     private val capturedTouchpadScrollX = TouchpadScrollScaler()
     private val capturedTouchpadScrollY = TouchpadScrollScaler()
     private val nonRootTouchpadHandler = NonRootTouchpadHandler {
@@ -396,7 +399,7 @@ class TouchInputHandler(private val game: Game) {
                         correctedDeltaX,
                         correctedDeltaY
                     )
-                    if (sendCapturedTouchpadScroll(event, deltaX.toInt(), deltaY.toInt())) {
+                    if (sendCapturedTouchpadScroll(event)) {
                         // 触摸板上两指及以上滑动：滚动，不移动指针
                     } else if (game.cursorServiceManager.moveLocalCursorBy(
                             game.conn, correctedDeltaX, correctedDeltaY
@@ -1678,10 +1681,14 @@ class TouchInputHandler(private val game: Game) {
     /**
      * A captured hardware touchpad reports raw fingers, so Android no longer turns a
      * two-finger swipe into ACTION_SCROLL. Treat two or more fingers as scrolling with
-     * the same natural direction and scroll speed as touchscreen trackpad mode.
+     * the same natural direction as touchscreen trackpad mode.
+     *
+     * The scroll distance comes from the fingers' absolute positions converted to
+     * millimeters. The relative axes are not used here: with several fingers they
+     * jump when the contacts change and made scrolling far too fast.
      * Returns false when the event should move the pointer instead.
      */
-    private fun sendCapturedTouchpadScroll(event: MotionEvent, deltaX: Int, deltaY: Int): Boolean {
+    private fun sendCapturedTouchpadScroll(event: MotionEvent): Boolean {
         // Gamepad touchpads used as a mouse keep their existing behavior. A DualShock or
         // DualSense touchpad can appear as its own device without gamepad sources.
         if (!NonRootTouchpadHandler.isHardwareTouchpadEvent(event) ||
@@ -1692,20 +1699,46 @@ class TouchInputHandler(private val game: Game) {
             return false
         }
 
-        if (!capturedTouchpadScrolling) {
-            capturedTouchpadScrolling = true
-            capturedTouchpadScrollX.reset()
-            capturedTouchpadScrollY.reset()
+        val (mmPerUnitX, mmPerUnitY) = NonRootTouchpadHandler.millimetersPerUnit(event)
+            ?: (DEFAULT_TOUCHPAD_MM_PER_UNIT to DEFAULT_TOUCHPAD_MM_PER_UNIT)
+        var sumX = 0f
+        var sumY = 0f
+        for (i in 0 until event.pointerCount) {
+            sumX += event.getX(i)
+            sumY += event.getY(i)
         }
-        if (event.actionMasked != MotionEvent.ACTION_MOVE) return true
+        val xMm = sumX / event.pointerCount * mmPerUnitX
+        val yMm = sumY / event.pointerCount * mmPerUnitY
+
+        // Start a new baseline whenever the gesture starts or a finger is added or lifted,
+        // so the change of contacts never counts as motion.
+        if (!capturedTouchpadScrolling ||
+            event.pointerCount != capturedTouchpadScrollPointers ||
+            event.actionMasked != MotionEvent.ACTION_MOVE
+        ) {
+            if (!capturedTouchpadScrolling) {
+                capturedTouchpadScrollX.reset()
+                capturedTouchpadScrollY.reset()
+            }
+            capturedTouchpadScrolling = true
+            capturedTouchpadScrollPointers = event.pointerCount
+            capturedTouchpadLastXMm = xMm
+            capturedTouchpadLastYMm = yMm
+            return true
+        }
+
+        val deltaXMm = xMm - capturedTouchpadLastXMm
+        val deltaYMm = yMm - capturedTouchpadLastYMm
+        capturedTouchpadLastXMm = xMm
+        capturedTouchpadLastYMm = yMm
 
         val conn = game.conn ?: return true
-        val speed = game.touchpadInputSettings.values.scrollSpeed
+        val unitsPerMm = SCROLL_UNITS_PER_MM * game.touchpadInputSettings.values.scrollSpeed / 100.0
         // Follow the dominant axis so a slightly diagonal vertical swipe does not scroll sideways.
-        if (abs(deltaY) >= abs(deltaX)) {
-            capturedTouchpadScrollY.send(deltaY, speed, conn::sendMouseHighResScroll)
+        if (abs(deltaYMm) >= abs(deltaXMm)) {
+            capturedTouchpadScrollY.sendUnits(deltaYMm * unitsPerMm, conn::sendMouseHighResScroll)
         } else {
-            capturedTouchpadScrollX.send(-deltaX, speed, conn::sendMouseHighResHScroll)
+            capturedTouchpadScrollX.sendUnits(-deltaXMm * unitsPerMm, conn::sendMouseHighResHScroll)
         }
         return true
     }
@@ -1734,6 +1767,10 @@ class TouchInputHandler(private val game: Game) {
         const val TOUCH_CONTEXT_LENGTH = 2
         private const val TWO_FINGER_TAP_THRESHOLD = 100L
         private const val SONY_VENDOR_ID = 0x054C
+        /** One wheel notch (120 units) for every 6 mm of two-finger travel at 100% scroll speed. */
+        private const val SCROLL_UNITS_PER_MM = 20.0
+        /** Used when a touchpad reports no physical resolution. */
+        private const val DEFAULT_TOUCHPAD_MM_PER_UNIT = 0.1f
         private const val TWO_FINGER_MOVE_THRESHOLD = 40f
         // Matches the verified HarmonyOS DS5 touchpad behavior (24vp tap slop,
         // 50ms clickpad hold).
