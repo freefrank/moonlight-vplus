@@ -1681,7 +1681,10 @@ class TouchInputHandler(private val game: Game) {
      * Returns false when the event should move the pointer instead.
      */
     private fun sendCapturedTouchpadScroll(event: MotionEvent, deltaX: Int, deltaY: Int): Boolean {
-        if ((event.source and InputDevice.SOURCE_TOUCHPAD) != InputDevice.SOURCE_TOUCHPAD ||
+        // Gamepad touchpads used as a mouse keep their existing behavior. A DualShock or
+        // DualSense touchpad can appear as its own device without gamepad sources.
+        if (!NonRootTouchpadHandler.isHardwareTouchpadEvent(event) ||
+            event.device?.vendorId == SONY_VENDOR_ID ||
             event.pointerCount < 2
         ) {
             capturedTouchpadScrolling = false
@@ -1729,6 +1732,7 @@ class TouchInputHandler(private val game: Game) {
     companion object {
         const val TOUCH_CONTEXT_LENGTH = 2
         private const val TWO_FINGER_TAP_THRESHOLD = 100L
+        private const val SONY_VENDOR_ID = 0x054C
         private const val TWO_FINGER_MOVE_THRESHOLD = 40f
         // Matches the verified HarmonyOS DS5 touchpad behavior (24vp tap slop,
         // 50ms clickpad hold).

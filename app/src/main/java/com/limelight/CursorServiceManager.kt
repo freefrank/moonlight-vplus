@@ -127,10 +127,12 @@ class CursorServiceManager(
      * so hardware pointer motion must move the same overlay the touchscreen moves
      * and send the absolute position, exactly like touchscreen trackpad motion.
      * Returns false when the overlay is not in use so callers keep their own path.
+     * It is also false while the host hides its cursor (games that capture the
+     * mouse), so those games keep receiving relative motion.
      */
     fun moveLocalCursorBy(conn: NvConnection?, deltaX: Int, deltaY: Int): Boolean {
         val renderer = localCursorRenderer ?: return false
-        if (!shouldRenderOverlay()) return false
+        if (!shouldRenderOverlay() || !hostCursorVisible) return false
 
         val width = streamView.width
         val height = streamView.height
