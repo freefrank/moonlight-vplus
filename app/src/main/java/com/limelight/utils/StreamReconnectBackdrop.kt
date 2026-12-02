@@ -7,7 +7,7 @@ internal object StreamReconnectBackdrop {
     private var pending: Bitmap? = null
 
     fun stage(bitmap: Bitmap) {
-        pending?.recycle()
+        if (pending !== bitmap) pending?.recycle()
         pending = bitmap
     }
 

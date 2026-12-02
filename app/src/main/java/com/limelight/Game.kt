@@ -87,6 +87,7 @@ import com.limelight.utils.RemoteImeController
 import com.limelight.utils.FullscreenProgressOverlay
 import com.limelight.utils.StreamReconnectBackdrop
 import com.limelight.utils.ResolutionTransitionOverlay
+import android.graphics.Bitmap
 import com.limelight.utils.HdrCapabilityHelper
 import com.limelight.utils.UiHelper
 import com.limelight.utils.AnalyticsManager
@@ -218,6 +219,8 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     var displayedFailureDialog = false
     /** 连接保持：已安排下一次重连，等待重建串流界面。 */
     private var keepConnectionPending = false
+    /** Last stream frame, shown behind every reconnect attempt until the stream is back. */
+    private var keepConnectionBackdrop: Bitmap? = null
     private val keepConnectionHandler = Handler(Looper.getMainLooper())
     /** Attempts since the last established connection; carried across recreate() in the intent. */
     private val keepConnectionAttempt: Int
@@ -898,8 +901,11 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         progressOverlay?.computer = computer
         val reconnectBackdrop = StreamReconnectBackdrop.consume()
         reconnectBackdrop?.let { progressOverlay?.setAppPoster(it) }
+        val reconnecting = keepConnectionAttempt > 0
+        if (reconnecting) keepConnectionBackdrop = reconnectBackdrop
         progressOverlay?.show(
-            resources.getString(R.string.conn_establishing_title),
+            if (reconnecting) getString(R.string.keep_connection_retrying, keepConnectionAttempt)
+            else resources.getString(R.string.conn_establishing_title),
             resources.getString(R.string.conn_establishing_msg)
         )
     }
@@ -2859,10 +2865,24 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         val attempt = keepConnectionAttempt + 1
         LimeLog.warning("Keep connection: $reason, retry $attempt in ${KeepConnectionPolicy.RETRY_DELAY_MS} ms")
         if (progressOverlay == null) showProgressOverlay()
-        progressOverlay?.setMessage(getString(R.string.keep_connection_retrying, attempt))
+        progressOverlay?.setStatus(getString(R.string.keep_connection_retrying, attempt))
+        if (keepConnectionBackdrop == null) {
+            // First loss: keep the last frame so every attempt shows the same reconnect screen.
+            ResolutionTransitionOverlay.captureFrame(this, activeStreamView) { frame ->
+                if (frame == null) return@captureFrame
+                if (!keepConnectionPending || keepConnectionBackdrop != null) {
+                    frame.recycle()
+                    return@captureFrame
+                }
+                keepConnectionBackdrop = frame
+                progressOverlay?.setAppPoster(frame)
+            }
+        }
         keepConnectionHandler.postDelayed({
             if (isFinishing || destroying || !keepConnectionPending) return@postDelayed
             intent.putExtra(EXTRA_KEEP_CONNECTION_ATTEMPT, attempt)
+            // Hand the frame to the rebuilt Activity, the same way a resolution switch does.
+            keepConnectionBackdrop?.takeUnless { it.isRecycled }?.let { StreamReconnectBackdrop.stage(it) }
             // Same flag as a resolution switch: onStop() must not treat the rebuild as leaving
             // the stream and finish() the Activity, which would drop back to the host list.
             isChangingResolution = true
@@ -2966,6 +2986,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
             if (keepConnectionAttempt > 0) {
                 LimeLog.info("Keep connection: reconnected after $keepConnectionAttempt attempt(s)")
                 intent.removeExtra(EXTRA_KEEP_CONNECTION_ATTEMPT)
+                keepConnectionBackdrop = null
                 Toast.makeText(this, R.string.keep_connection_restored, Toast.LENGTH_SHORT).show()
             }
             remoteImeController.resetSession()
