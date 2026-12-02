@@ -2861,6 +2861,9 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         keepConnectionHandler.postDelayed({
             if (isFinishing || destroying || !keepConnectionPending) return@postDelayed
             intent.putExtra(EXTRA_KEEP_CONNECTION_ATTEMPT, attempt)
+            // Same flag as a resolution switch: onStop() must not treat the rebuild as leaving
+            // the stream and finish() the Activity, which would drop back to the host list.
+            isChangingResolution = true
             recreate()
         }, KeepConnectionPolicy.RETRY_DELAY_MS)
         return true
