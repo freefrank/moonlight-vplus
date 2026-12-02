@@ -17,6 +17,7 @@ import com.limelight.binding.input.touch.EnhancedTouchGestureRouteOwner
 import com.limelight.binding.input.touch.NativeTouchContext
 import com.limelight.binding.input.touch.RelativeTouchContext
 import com.limelight.binding.input.touch.TouchContext
+import com.limelight.binding.input.touch.TouchpadScrollScaler
 import com.limelight.binding.input.touchpad.NonRootTouchpadHandler
 import com.limelight.binding.input.touchpad.TouchpadPointerSpeed
 import com.limelight.binding.input.touchpad.ScreenDs5PressureClickDetector
@@ -161,6 +162,9 @@ class TouchInputHandler(private val game: Game) {
     var detectMouseMiddleDown = false     // 键盘处理也会读写
     private var relativeTouchpadRemainderX = 0f
     private var relativeTouchpadRemainderY = 0f
+    private var capturedTouchpadScrolling = false
+    private val capturedTouchpadScrollX = TouchpadScrollScaler()
+    private val capturedTouchpadScrollY = TouchpadScrollScaler()
     private val nonRootTouchpadHandler = NonRootTouchpadHandler {
         game.prefConfig.hardwareTouchpadPointerSpeedPercent
     }
@@ -392,7 +396,9 @@ class TouchInputHandler(private val game: Game) {
                         correctedDeltaX,
                         correctedDeltaY
                     )
-                    if (deltaX.toInt() != 0 || deltaY.toInt() != 0) {
+                    if (sendCapturedTouchpadScroll(event, deltaX.toInt(), deltaY.toInt())) {
+                        // 触摸板上两指及以上滑动：滚动，不移动指针
+                    } else if (deltaX.toInt() != 0 || deltaY.toInt() != 0) {
                         if (game.cursorServiceManager.moveLocalCursorBy(
                                 game.conn, deltaX.toInt(), deltaY.toInt()
                             )
@@ -1666,6 +1672,38 @@ class TouchInputHandler(private val game: Game) {
         relativeTouchpadRemainderY = remainderY
         return scaledX.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort() to
             scaledY.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    }
+
+    /**
+     * A captured hardware touchpad reports raw fingers, so Android no longer turns a
+     * two-finger swipe into ACTION_SCROLL. Treat two or more fingers as scrolling with
+     * the same natural direction and scroll speed as touchscreen trackpad mode.
+     * Returns false when the event should move the pointer instead.
+     */
+    private fun sendCapturedTouchpadScroll(event: MotionEvent, deltaX: Int, deltaY: Int): Boolean {
+        if ((event.source and InputDevice.SOURCE_TOUCHPAD) != InputDevice.SOURCE_TOUCHPAD ||
+            event.pointerCount < 2
+        ) {
+            capturedTouchpadScrolling = false
+            return false
+        }
+
+        if (!capturedTouchpadScrolling) {
+            capturedTouchpadScrolling = true
+            capturedTouchpadScrollX.reset()
+            capturedTouchpadScrollY.reset()
+        }
+        if (event.actionMasked != MotionEvent.ACTION_MOVE) return true
+
+        val conn = game.conn ?: return true
+        val speed = game.touchpadInputSettings.values.scrollSpeed
+        // Follow the dominant axis so a slightly diagonal vertical swipe does not scroll sideways.
+        if (abs(deltaY) >= abs(deltaX)) {
+            capturedTouchpadScrollY.send(deltaY, speed, conn::sendMouseHighResScroll)
+        } else {
+            capturedTouchpadScrollX.send(-deltaX, speed, conn::sendMouseHighResHScroll)
+        }
+        return true
     }
 
     fun cancelNonRootTouchpad() {
