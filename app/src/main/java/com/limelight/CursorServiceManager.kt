@@ -89,6 +89,8 @@ class CursorServiceManager(
     /** Single overlay renderer shared by touchscreen contexts and hardware pointer input. */
     private var localCursorRenderer: LocalCursorRenderer? = null
     private var lastHardwarePointerMoveTime = 0L
+    /** Raw touchpad frames were sent; the host then moves the cursor itself. */
+    private var rawTouchpadInputSeen = false
 
     fun setExternalDisplayActive(active: Boolean) {
         if (externalDisplayActive == active) return
@@ -167,6 +169,19 @@ class CursorServiceManager(
             height.toShort()
         )
         return true
+    }
+
+    /**
+     * Called when the optimized hardware touchpad path forwards raw touchpad frames.
+     * The host turns them into cursor motion, so the overlay cannot follow and the
+     * host cursor goes back into the video. Many tablets never take this path because
+     * Android delivers their touchpad as relative mouse motion under pointer capture,
+     * so the preference alone is not used for this decision.
+     */
+    fun onRawTouchpadInput() {
+        if (rawTouchpadInputSeen) return
+        rawTouchpadInputSeen = true
+        refreshCursorMode()
     }
 
     fun refreshCursorMode() {
@@ -329,7 +344,7 @@ class CursorServiceManager(
             localCursorEnabled = prefConfig.enableLocalCursorRendering,
             hasCursorOverlay = cursorOverlay != null,
             externalDisplayActive = externalDisplayActive,
-            rawHardwareTouchpad = !BuildConfig.ROOT_BUILD && prefConfig.optimizeHardwareTouchpad
+            rawHardwareTouchpad = rawTouchpadInputSeen
         )
     }
 
