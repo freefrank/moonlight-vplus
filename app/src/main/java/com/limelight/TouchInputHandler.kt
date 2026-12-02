@@ -403,7 +403,8 @@ class TouchInputHandler(private val game: Game) {
                     if (sendCapturedTouchpadScroll(event)) {
                         // 触摸板上两指及以上滑动：滚动，不移动指针
                     } else if (game.cursorServiceManager.moveLocalCursorBy(
-                            game.conn, correctedDeltaX, correctedDeltaY
+                            game.conn, correctedDeltaX, correctedDeltaY,
+                            game.touchpadInputSettings.values.sensitivity
                         )
                     ) {
                         // 本地光标模式下主机不在画面里绘制光标，由本地光标跟随触摸板/鼠标；

@@ -137,10 +137,16 @@ class CursorServiceManager(
      *
      * Deltas are relative mouse counts. They are mapped so one count is one host
      * pixel, as when the host receives relative motion, then scaled by the hardware
-     * touchpad pointer speed and a pointer acceleration curve, because the host's
-     * own acceleration no longer applies to absolute positions.
+     * touchpad pointer speed, the in-stream touchpad sensitivity and a pointer
+     * acceleration curve, because the host's own acceleration no longer applies to
+     * absolute positions.
      */
-    fun moveLocalCursorBy(conn: NvConnection?, deltaX: Float, deltaY: Float): Boolean {
+    fun moveLocalCursorBy(
+        conn: NvConnection?,
+        deltaX: Float,
+        deltaY: Float,
+        sensitivityPercent: Int = 100
+    ): Boolean {
         val renderer = localCursorRenderer ?: return false
         if (!shouldRenderOverlay() || !hostCursorVisible) return false
 
@@ -156,10 +162,13 @@ class CursorServiceManager(
             speedPercent = prefConfig.hardwareTouchpadPointerSpeedPercent
         )
         lastHardwarePointerMoveTime = now
+        // The in-stream touchpad sensitivity also applies: the touchscreen and the
+        // hardware touchpad move the same local cursor.
+        val scale = gain * sensitivityPercent.coerceIn(1, 1000) / 100f
 
         renderer.updateCursorPosition(
-            deltaX * gain * width / streamWidth,
-            deltaY * gain * height / streamHeight
+            deltaX * scale * width / streamWidth,
+            deltaY * scale * height / streamHeight
         )
         val position = renderer.getCursorAbsolutePosition()
         conn?.sendMousePosition(
