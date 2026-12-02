@@ -1073,6 +1073,11 @@
             android:entries="@array/background_stream_behavior_names"
             android:entryValues="@array/background_stream_behavior_values"
             android:persistent="false" />
+        <CheckBoxPreference
+            android:key="checkbox_keep_connection"
+            android:title="@string/title_checkbox_keep_connection"
+            android:summary="@string/summary_checkbox_keep_connection"
+            android:defaultValue="false" />
         <!-- Legacy storage flags. Kept for runtime behavior and old backups. -->
         <CheckBoxPreference
             android:key="checkbox_resume_stream"

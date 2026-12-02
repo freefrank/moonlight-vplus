@@ -216,6 +216,12 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     private var clipboardSyncManager: ClipboardSyncManager? = null
 
     var displayedFailureDialog = false
+    /** 连接保持：已安排下一次重连，等待重建串流界面。 */
+    private var keepConnectionPending = false
+    private val keepConnectionHandler = Handler(Looper.getMainLooper())
+    /** Attempts since the last established connection; carried across recreate() in the intent. */
+    private val keepConnectionAttempt: Int
+        get() = intent.getIntExtra(EXTRA_KEEP_CONNECTION_ATTEMPT, 0)
     val connected: Boolean
         get() = streamSession.isConnected
     private var usbForwarding: UsbForwardingController? = null
@@ -2130,6 +2136,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
 
     override fun onDestroy() {
         destroying = true
+        keepConnectionHandler.removeCallbacksAndMessages(null)
         crownProfileNameDialog?.dismiss()
         endStartWheelDisconnect(disconnect = false)
         resolutionSwitchController.cancel()
@@ -2813,6 +2820,8 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
             if (!streamSession.hasAttemptedConnection || destroying || isFinishing) return@runOnUiThread
             val connection = conn ?: return@runOnUiThread
             stopConnection(StreamStopReason.CONNECTION_TERMINATED)
+            // While the host is unreachable every stage can fail; keep trying.
+            if (scheduleKeepConnectionRetry("$stage failed: $errorCode")) return@runOnUiThread
             Thread { connectionCallbackHandler.stageFailed(stage, portFlags, errorCode, connection) }.start()
         }
     }
@@ -2828,9 +2837,43 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
                 remoteImeController.resetSession()
             }
             usbForwarding?.stopForeground()
+            if (KeepConnectionPolicy.shouldRetryTermination(errorCode) &&
+                scheduleKeepConnectionRetry("connection terminated: $errorCode")
+            ) return@runOnUiThread
             // The existing termination handler probes network connectivity before displaying UI.
             Thread { connectionCallbackHandler.connectionTerminated(errorCode, connection) }.start()
         }
+    }
+
+    /**
+     * 连接保持：网络原因断开或连接失败时，固定间隔后重建串流界面重新连接，
+     * 复用切换分辨率时的重建路径；主机上的应用会被续上，没有在运行时重新启动。
+     * Returns true when a retry is scheduled and the failure UI must be skipped.
+     */
+    private fun scheduleKeepConnectionRetry(reason: String): Boolean {
+        if (!prefConfig.keepConnection || destroying || isFinishing || isChangingResolution) return false
+        if (keepConnectionPending) return true
+        keepConnectionPending = true
+        val attempt = keepConnectionAttempt + 1
+        LimeLog.warning("Keep connection: $reason, retry $attempt in ${KeepConnectionPolicy.RETRY_DELAY_MS} ms")
+        if (progressOverlay == null) showProgressOverlay()
+        progressOverlay?.setMessage(getString(R.string.keep_connection_retrying, attempt))
+        keepConnectionHandler.postDelayed({
+            if (isFinishing || destroying || !keepConnectionPending) return@postDelayed
+            intent.putExtra(EXTRA_KEEP_CONNECTION_ATTEMPT, attempt)
+            recreate()
+        }, KeepConnectionPolicy.RETRY_DELAY_MS)
+        return true
+    }
+
+    /** Back while waiting for a keep-connection retry stops retrying and leaves the stream. */
+    private fun cancelKeepConnectionRetry(): Boolean {
+        if (!keepConnectionPending && (keepConnectionAttempt == 0 || connected)) return false
+        keepConnectionPending = false
+        keepConnectionHandler.removeCallbacksAndMessages(null)
+        LimeLog.info("Keep connection: retry cancelled by user")
+        finish()
+        return true
     }
 
     override fun connectionStatusUpdate(connectionStatus: Int) {
@@ -2915,6 +2958,11 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     override fun connectionStarted() {
         runOnUiThread {
             if (destroying || isFinishing || !onConnectionEstablished()) return@runOnUiThread
+            if (keepConnectionAttempt > 0) {
+                LimeLog.info("Keep connection: reconnected after $keepConnectionAttempt attempt(s)")
+                intent.removeExtra(EXTRA_KEEP_CONNECTION_ATTEMPT)
+                Toast.makeText(this, R.string.keep_connection_restored, Toast.LENGTH_SHORT).show()
+            }
             remoteImeController.resetSession()
             connectionCallbackHandler.connectionStarted()
             restoreCrownAiProfile()
@@ -3060,6 +3108,11 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     }
 
     override fun displayMessage(message: String) {
+        // Failed reconnect attempts would otherwise toast every 2 seconds.
+        if (::prefConfig.isInitialized && prefConfig.keepConnection && keepConnectionAttempt > 0 && !connected) {
+            LimeLog.info("Keep connection: suppressed message: $message")
+            return
+        }
         runOnUiThread { Toast.makeText(this@Game, message, Toast.LENGTH_LONG).show() }
     }
 
@@ -4210,6 +4263,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     @SuppressLint("MissingSuperCall")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (cancelKeepConnectionRetry()) return
         showGameMenu(null)
     }
 
@@ -4525,6 +4579,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         val EXTRA_FORCE_RESUME_CURRENT_SESSION = "ForceResumeCurrentSession"
         val EXTRA_FORCE_LAUNCH_CURRENT_APP = "ForceLaunchCurrentApp"
         val EXTRA_HOST_RESTART_FAILED = "HostRestartFailed"
+        const val EXTRA_KEEP_CONNECTION_ATTEMPT = "KeepConnectionAttempt"
 
         private const val KEEP_ALIVE_NOTIFICATION_ID = 1001
 

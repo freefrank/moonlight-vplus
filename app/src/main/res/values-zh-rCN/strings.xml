@@ -541,6 +541,10 @@
     <string name="toast_config_sync_snapshot_success">本机备用已更新</string>
     <string name="toast_config_sync_snapshot_failed">无法更新本机备用</string>
     <string name="toast_config_sync_directory_failed">无法使用所选备份文件夹</string>
+    <string name="title_checkbox_keep_connection">连接保持</string>
+    <string name="summary_checkbox_keep_connection">网络长时间丢包或断开时不结束串流，每 2 秒重试一次连接主机，直到连上。适合在高铁等信号不稳的地方使用。按返回键可停止重试。</string>
+    <string name="keep_connection_retrying">连接中断，正在重连（第 %1$d 次）…</string>
+    <string name="keep_connection_restored">已重新连接</string>
     <string name="title_checkbox_resume_stream">自动恢复串流</string>
     <string name="summary_checkbox_resume_stream">当从后台切回Moonlight时，自动恢复串流会话。</string>
     <string name="category_host_settings">主机</string>

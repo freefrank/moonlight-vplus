@@ -3344,6 +3344,7 @@ class ConfigurationSyncManager(private val context: Context) {
             "checkbox_half_height_osc_portrait",
             "checkbox_host_audio",
             "checkbox_lock_screen_after_disconnect",
+            "checkbox_keep_connection",
             "checkbox_mic_balance",
             "checkbox_mic_gain",
             "checkbox_mic_voice_enhancement",
