@@ -100,6 +100,8 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
     var enableLocalCursorRendering = false
     var optimizeHardwareTouchpad = false
     var keepConnection = false
+    /** Seconds an established stream may go without data before it ends. */
+    var disconnectToleranceSeconds = DEFAULT_DISCONNECT_TOLERANCE_SECONDS
     /** Percent. 100 keeps the physical touchpad size reported to the host. */
     var hardwareTouchpadPointerSpeedPercent = DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED
     //自定义按键映射
@@ -448,6 +450,7 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
                 .putBoolean(ENABLE_LOCAL_CURSOR_RENDERING_PREF_STRING, enableLocalCursorRendering)
                 .putBoolean(OPTIMIZE_HARDWARE_TOUCHPAD_PREF_STRING, optimizeHardwareTouchpad)
                 .putBoolean(KEEP_CONNECTION_PREF_STRING, keepConnection)
+                .putInt(DISCONNECT_TOLERANCE_PREF_STRING, disconnectToleranceSeconds)
                 .putInt(HARDWARE_TOUCHPAD_POINTER_SPEED_PREF_STRING, hardwareTouchpadPointerSpeedPercent)
                 .putFloat(GYRO_SENSITIVITY_MULTIPLIER_PREF_STRING, gyroSensitivityMultiplier)
                 .putBoolean(GYRO_INVERT_X_AXIS_PREF_STRING, gyroInvertXAxis)
@@ -654,6 +657,7 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         copy.enableLocalCursorRendering = this.enableLocalCursorRendering
         copy.optimizeHardwareTouchpad = this.optimizeHardwareTouchpad
         copy.keepConnection = this.keepConnection
+        copy.disconnectToleranceSeconds = this.disconnectToleranceSeconds
         copy.hardwareTouchpadPointerSpeedPercent = this.hardwareTouchpadPointerSpeedPercent
         copy.gyroToRightStick = this.gyroToRightStick
         copy.gyroToMouse = this.gyroToMouse
@@ -685,6 +689,7 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         private const val ENABLE_LOCAL_CURSOR_RENDERING_PREF_STRING = "pref_enable_local_cursor_rendering"
         private const val OPTIMIZE_HARDWARE_TOUCHPAD_PREF_STRING = "checkbox_optimize_hardware_touchpad"
         const val KEEP_CONNECTION_PREF_STRING = "checkbox_keep_connection"
+        private const val DISCONNECT_TOLERANCE_PREF_STRING = "seekbar_disconnect_tolerance_seconds"
         private const val HARDWARE_TOUCHPAD_POINTER_SPEED_PREF_STRING = "seekbar_hardware_touchpad_pointer_speed"
 
         private const val LEGACY_RES_FPS_PREF_STRING = "list_resolution_fps"
@@ -1056,6 +1061,8 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         private const val DEFAULT_ENABLE_LOCAL_CURSOR_RENDERING = false
         private const val DEFAULT_OPTIMIZE_HARDWARE_TOUCHPAD = false
         const val DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED = 100
+        const val DEFAULT_DISCONNECT_TOLERANCE_SECONDS = 10
+        const val MAX_DISCONNECT_TOLERANCE_SECONDS = 120
         const val MIN_HARDWARE_TOUCHPAD_POINTER_SPEED = 50
         const val MAX_HARDWARE_TOUCHPAD_POINTER_SPEED = 300
 
@@ -1662,6 +1669,10 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
             config.enableLocalCursorRendering = prefs.getBoolean(ENABLE_LOCAL_CURSOR_RENDERING_PREF_STRING, DEFAULT_ENABLE_LOCAL_CURSOR_RENDERING)
             config.optimizeHardwareTouchpad = prefs.getBoolean(OPTIMIZE_HARDWARE_TOUCHPAD_PREF_STRING, DEFAULT_OPTIMIZE_HARDWARE_TOUCHPAD)
             config.keepConnection = prefs.getBoolean(KEEP_CONNECTION_PREF_STRING, false)
+            config.disconnectToleranceSeconds = prefs.getInt(
+                DISCONNECT_TOLERANCE_PREF_STRING,
+                DEFAULT_DISCONNECT_TOLERANCE_SECONDS,
+            ).coerceIn(DEFAULT_DISCONNECT_TOLERANCE_SECONDS, MAX_DISCONNECT_TOLERANCE_SECONDS)
             config.hardwareTouchpadPointerSpeedPercent = prefs.getInt(
                 HARDWARE_TOUCHPAD_POINTER_SPEED_PREF_STRING,
                 DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED

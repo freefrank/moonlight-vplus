@@ -675,6 +675,9 @@ public class MoonBridge {
     public static native void setDynamicHdrNegotiation(
         int caps, int dolbyVisionDirectSurface, int dynamicHdrPreference);
 
+    /** How long an established stream may receive nothing before it ends; call before startConnection. */
+    public static native void setDisconnectTimeoutMs(int timeoutMs);
+
     public static native void stopConnection();
 
     public static native void interruptConnection();

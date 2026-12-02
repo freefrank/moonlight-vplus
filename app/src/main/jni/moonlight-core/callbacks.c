@@ -948,6 +948,13 @@ Java_com_limelight_nvstream_jni_MoonBridge_setDynamicHdrNegotiation(JNIEnv *env,
 }
 
 JNIEXPORT void JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_setDisconnectTimeoutMs(JNIEnv *env, jclass clazz, jint timeoutMs) {
+    (void)env;
+    (void)clazz;
+    LiSetDisconnectTimeoutMs(timeoutMs);
+}
+
+JNIEXPORT void JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_setAuthoredHapticsEnabled(JNIEnv *env, jclass clazz, jboolean enabled) {
     (void)env;
     (void)clazz;

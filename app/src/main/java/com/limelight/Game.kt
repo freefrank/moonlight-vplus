@@ -1503,6 +1503,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
             .setApp(app)
             .setBitrate(prefConfig.bitrate)
             .setFecPercentage(prefConfig.fecPercentage)
+            .setDisconnectTimeoutMs(prefConfig.disconnectToleranceSeconds * 1000)
             .setResolutionScale(prefConfig.resolutionScale)
             .setEnableSops(prefConfig.enableSops)
             .enableLocalAudioPlayback(prefConfig.playHostAudio)

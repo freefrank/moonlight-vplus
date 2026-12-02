@@ -1024,6 +1024,9 @@
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
     <string name="title_checkbox_keep_connection">連線保持</string>
     <string name="summary_checkbox_keep_connection">網路長時間掉包或斷線時不結束串流，每 2 秒重試一次連線主機，直到連上。適合在高鐵等訊號不穩的地方使用。按返回鍵可停止重試。</string>
+    <string name="title_seekbar_disconnect_tolerance">斷線容忍時長</string>
+    <string name="summary_seekbar_disconnect_tolerance">網路中斷不超過這個時長時，畫面停住，網路恢復後接著串流，不用重連。主機的 ping_timeout 也要設成相同或更長。</string>
+    <string name="suffix_seekbar_disconnect_tolerance_seconds">秒</string>
     <string name="keep_connection_retrying">連線中斷，正在重新連線（第 %1$d 次）…</string>
     <string name="keep_connection_restored">已重新連線</string>
     <string name="title_checkbox_resume_stream">自動恢復串流</string>

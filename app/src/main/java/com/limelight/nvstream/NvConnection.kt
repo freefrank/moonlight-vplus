@@ -619,6 +619,7 @@ open class NvConnection(
                     if (context.streamConfig.dolbyVisionDirectSurface) 1 else 0,
                     context.streamConfig.dynamicHdrPreference,
                 )
+                MoonBridge.setDisconnectTimeoutMs(context.streamConfig.disconnectTimeoutMs)
                 val ret = timeConnectionStep("native connection") {
                     // A cancelled pending start follows the normal failure/permit cleanup path.
                     if (stopped) -1 else startNativeConnection(ib)

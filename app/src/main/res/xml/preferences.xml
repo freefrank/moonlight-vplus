@@ -1078,6 +1078,16 @@
             android:title="@string/title_checkbox_keep_connection"
             android:summary="@string/summary_checkbox_keep_connection"
             android:defaultValue="false" />
+        <com.limelight.preferences.SeekBarPreference
+            android:key="seekbar_disconnect_tolerance_seconds"
+            android:title="@string/title_seekbar_disconnect_tolerance"
+            android:summary="@string/summary_seekbar_disconnect_tolerance"
+            android:dialogMessage="@string/summary_seekbar_disconnect_tolerance"
+            android:text="@string/suffix_seekbar_disconnect_tolerance_seconds"
+            android:defaultValue="10"
+            seekbar:min="10"
+            android:max="120"
+            seekbar:step="5" />
         <!-- Legacy storage flags. Kept for runtime behavior and old backups. -->
         <CheckBoxPreference
             android:key="checkbox_resume_stream"

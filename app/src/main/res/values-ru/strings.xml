@@ -629,6 +629,9 @@
     <string name="message_config_sync_restart_required_with_failures">Сопряжения восстановлены, кроме %1$d элементов. Перезапустите Moonlight V+ перед проверкой ПК. Для части ПК может потребоваться повторное сопряжение.</string>
     <string name="title_checkbox_keep_connection">Удерживать соединение</string>
     <string name="summary_checkbox_keep_connection">При долгой потере пакетов или обрыве связи не завершать трансляцию, а повторять подключение к хосту каждые 2 секунды до успеха. Полезно в поезде. Нажмите «Назад», чтобы прекратить попытки.</string>
+    <string name="title_seekbar_disconnect_tolerance">Допустимый обрыв связи</string>
+    <string name="summary_seekbar_disconnect_tolerance">Если сеть пропала не дольше этого времени, изображение замирает, а после восстановления сети трансляция продолжается без переподключения. Задайте на хосте ping_timeout не меньше этого значения.</string>
+    <string name="suffix_seekbar_disconnect_tolerance_seconds">с</string>
     <string name="keep_connection_retrying">Соединение потеряно. Переподключение (попытка %1$d)…</string>
     <string name="keep_connection_restored">Соединение восстановлено</string>
     <string name="title_checkbox_resume_stream">Автовозобновление трансляции</string>

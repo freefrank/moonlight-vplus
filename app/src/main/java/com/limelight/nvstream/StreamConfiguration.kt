@@ -75,6 +75,9 @@ class StreamConfiguration private constructor() {
         private set
     var customScreenMode: Int = -1
         private set
+    /** Milliseconds an established stream may go without data; see MoonBridge.setDisconnectTimeoutMs. */
+    var disconnectTimeoutMs: Int = 10_000
+        private set
 
     val reqWidth: Int get() = width * hostResolutionScaleX100 / 100
     val reqHeight: Int get() = height * hostResolutionScaleX100 / 100
@@ -164,6 +167,7 @@ class StreamConfiguration private constructor() {
             config.dynamicHdrPreference = preference
         }
         fun setCustomScreenMode(customScreenMode: Int): Builder = apply { config.customScreenMode = customScreenMode }
+        fun setDisconnectTimeoutMs(timeoutMs: Int): Builder = apply { config.disconnectTimeoutMs = timeoutMs }
 
         fun build(): StreamConfiguration = config
     }
