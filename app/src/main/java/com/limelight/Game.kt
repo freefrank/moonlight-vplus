@@ -3581,7 +3581,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
 
     override fun mouseMove(deltaX: Int, deltaY: Int) {
         if (::cursorServiceManager.isInitialized &&
-            cursorServiceManager.moveLocalCursorBy(conn, deltaX, deltaY)
+            cursorServiceManager.moveLocalCursorBy(conn, deltaX.toFloat(), deltaY.toFloat())
         ) return
         conn?.sendMouseMove(deltaX.toShort(), deltaY.toShort())
     }

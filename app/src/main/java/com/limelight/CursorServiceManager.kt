@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.LruCache
 import android.view.Gravity
 import android.view.PointerIcon
@@ -19,6 +20,7 @@ import com.limelight.ui.StreamView
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -86,6 +88,7 @@ class CursorServiceManager(
     private var externalDisplayActive = false
     /** Single overlay renderer shared by touchscreen contexts and hardware pointer input. */
     private var localCursorRenderer: LocalCursorRenderer? = null
+    private var lastHardwarePointerMoveTime = 0L
 
     fun setExternalDisplayActive(active: Boolean) {
         if (externalDisplayActive == active) return
@@ -129,16 +132,33 @@ class CursorServiceManager(
      * Returns false when the overlay is not in use so callers keep their own path.
      * It is also false while the host hides its cursor (games that capture the
      * mouse), so those games keep receiving relative motion.
+     *
+     * Deltas are relative mouse counts. They are mapped so one count is one host
+     * pixel, as when the host receives relative motion, then scaled by the hardware
+     * touchpad pointer speed and a pointer acceleration curve, because the host's
+     * own acceleration no longer applies to absolute positions.
      */
-    fun moveLocalCursorBy(conn: NvConnection?, deltaX: Int, deltaY: Int): Boolean {
+    fun moveLocalCursorBy(conn: NvConnection?, deltaX: Float, deltaY: Float): Boolean {
         val renderer = localCursorRenderer ?: return false
         if (!shouldRenderOverlay() || !hostCursorVisible) return false
 
         val width = streamView.width
         val height = streamView.height
         if (width <= 0 || height <= 0) return false
+        if (deltaX == 0f && deltaY == 0f) return true
 
-        renderer.updateCursorPosition(deltaX.toFloat(), deltaY.toFloat())
+        val now = SystemClock.uptimeMillis()
+        val gain = HardwarePointerMotion.gain(
+            distanceCounts = hypot(deltaX, deltaY),
+            elapsedMs = now - lastHardwarePointerMoveTime,
+            speedPercent = prefConfig.hardwareTouchpadPointerSpeedPercent
+        )
+        lastHardwarePointerMoveTime = now
+
+        renderer.updateCursorPosition(
+            deltaX * gain * width / streamWidth,
+            deltaY * gain * height / streamHeight
+        )
         val position = renderer.getCursorAbsolutePosition()
         conn?.sendMousePosition(
             position[0].toInt().toShort(),
@@ -614,6 +634,32 @@ internal object CursorModePolicy {
     ): Boolean {
         return localModeActive && touchpadEnabled && localCursorEnabled &&
                 !(nativePointerSupported && nativePointerEnabled)
+    }
+}
+
+/**
+ * Pointer acceleration for hardware mice and touchpads that move the local cursor.
+ * Slow motion keeps a gain near 1 for precise pointing; fast motion travels farther,
+ * similar to the host's own pointer acceleration.
+ */
+internal object HardwarePointerMotion {
+    /** A longer gap starts a new movement, measured with the nominal frame interval. */
+    private const val MAX_INTERVAL_MS = 100L
+    private const val NOMINAL_INTERVAL_MS = 8f
+    /** Counts per millisecond at which the acceleration reaches its maximum. */
+    private const val FULL_SPEED = 3f
+    /** Extra gain at full speed on top of the base gain of 1. */
+    private const val MAX_EXTRA_GAIN = 3f
+
+    fun gain(distanceCounts: Float, elapsedMs: Long, speedPercent: Int): Float {
+        val interval = if (elapsedMs in 1..MAX_INTERVAL_MS) elapsedMs.toFloat() else NOMINAL_INTERVAL_MS
+        val speed = (distanceCounts / interval).coerceIn(0f, FULL_SPEED)
+        val acceleration = 1f + MAX_EXTRA_GAIN * speed / FULL_SPEED
+        val percent = speedPercent.coerceIn(
+            PreferenceConfiguration.MIN_HARDWARE_TOUCHPAD_POINTER_SPEED,
+            PreferenceConfiguration.MAX_HARDWARE_TOUCHPAD_POINTER_SPEED
+        )
+        return acceleration * percent / 100f
     }
 }
 

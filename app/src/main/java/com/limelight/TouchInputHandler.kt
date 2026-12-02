@@ -398,13 +398,14 @@ class TouchInputHandler(private val game: Game) {
                     )
                     if (sendCapturedTouchpadScroll(event, deltaX.toInt(), deltaY.toInt())) {
                         // 触摸板上两指及以上滑动：滚动，不移动指针
+                    } else if (game.cursorServiceManager.moveLocalCursorBy(
+                            game.conn, correctedDeltaX, correctedDeltaY
+                        )
+                    ) {
+                        // 本地光标模式下主机不在画面里绘制光标，由本地光标跟随触摸板/鼠标；
+                        // 指针速度与加速在 moveLocalCursorBy 内处理
                     } else if (deltaX.toInt() != 0 || deltaY.toInt() != 0) {
-                        if (game.cursorServiceManager.moveLocalCursorBy(
-                                game.conn, deltaX.toInt(), deltaY.toInt()
-                            )
-                        ) {
-                            // 本地光标模式下主机不在画面里绘制光标，由本地光标跟随触摸板/鼠标
-                        } else if (game.prefConfig.absoluteMouseMode) {
+                        if (game.prefConfig.absoluteMouseMode) {
                             val activeStreamView = game.activeStreamView!!
                             game.conn?.sendMouseMoveAsMousePosition(
                                 deltaX, deltaY,
