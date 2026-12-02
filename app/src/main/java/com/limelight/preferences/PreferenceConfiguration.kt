@@ -1062,7 +1062,8 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         private const val DEFAULT_OPTIMIZE_HARDWARE_TOUCHPAD = false
         const val DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED = 100
         const val DEFAULT_DISCONNECT_TOLERANCE_SECONDS = 10
-        const val MAX_DISCONNECT_TOLERANCE_SECONDS = 120
+        /** Sunshine's own ENet peer timeout ends the session after about 17 to 20 s. */
+        const val MAX_DISCONNECT_TOLERANCE_SECONDS = 15
         const val MIN_HARDWARE_TOUCHPAD_POINTER_SPEED = 50
         const val MAX_HARDWARE_TOUCHPAD_POINTER_SPEED = 300
 

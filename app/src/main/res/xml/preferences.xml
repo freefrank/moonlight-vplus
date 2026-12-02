@@ -1086,8 +1086,8 @@
             android:text="@string/suffix_seekbar_disconnect_tolerance_seconds"
             android:defaultValue="10"
             seekbar:min="10"
-            android:max="120"
-            seekbar:step="5" />
+            android:max="15"
+            seekbar:step="1" />
         <!-- Legacy storage flags. Kept for runtime behavior and old backups. -->
         <CheckBoxPreference
             android:key="checkbox_resume_stream"

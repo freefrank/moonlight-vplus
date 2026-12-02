@@ -706,7 +706,7 @@
     <string name="title_checkbox_keep_connection">Keep connection</string>
     <string name="summary_checkbox_keep_connection">When the connection drops or packets are lost for a long time, keep retrying the host every 2 seconds instead of ending the stream. Useful on trains. Press Back to stop retrying.</string>
     <string name="title_seekbar_disconnect_tolerance">Disconnect tolerance</string>
-    <string name="summary_seekbar_disconnect_tolerance">While the network is down for no longer than this, the picture freezes and the stream continues once the network is back, without reconnecting. Set the host ping_timeout to at least the same value.</string>
+    <string name="summary_seekbar_disconnect_tolerance">While the network is down for no longer than this, the picture freezes and the stream continues once the network is back, without reconnecting. Above 10 s, set the host ping_timeout to at least the same value.</string>
     <string name="suffix_seekbar_disconnect_tolerance_seconds">s</string>
     <string name="keep_connection_retrying">Connection lost. Reconnecting (attempt %1$d)…</string>
     <string name="keep_connection_restored">Reconnected</string>

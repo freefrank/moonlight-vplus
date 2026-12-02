@@ -544,7 +544,7 @@
     <string name="title_checkbox_keep_connection">连接保持</string>
     <string name="summary_checkbox_keep_connection">网络长时间丢包或断开时不结束串流，每 2 秒重试一次连接主机，直到连上。适合在高铁等信号不稳的地方使用。按返回键可停止重试。</string>
     <string name="title_seekbar_disconnect_tolerance">断线容忍时长</string>
-    <string name="summary_seekbar_disconnect_tolerance">网络中断不超过这个时长时，画面停住，网络恢复后接着串流，不用重连。主机的 ping_timeout 也要设成相同或更长。</string>
+    <string name="summary_seekbar_disconnect_tolerance">网络中断不超过这个时长时，画面停住，网络恢复后接着串流，不用重连。设到 10 秒以上时，主机的 ping_timeout 也要设成相同或更长。</string>
     <string name="suffix_seekbar_disconnect_tolerance_seconds">秒</string>
     <string name="keep_connection_retrying">连接中断，正在重连（第 %1$d 次）…</string>
     <string name="keep_connection_restored">已重新连接</string>
