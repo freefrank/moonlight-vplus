@@ -627,6 +627,10 @@
     <string name="title_config_sync_restart_required">Перезапустите Moonlight</string>
     <string name="message_config_sync_restart_required">Сопряжения восстановлены. Перезапустите Moonlight V+ перед проверкой ПК.</string>
     <string name="message_config_sync_restart_required_with_failures">Сопряжения восстановлены, кроме %1$d элементов. Перезапустите Moonlight V+ перед проверкой ПК. Для части ПК может потребоваться повторное сопряжение.</string>
+    <string name="title_checkbox_keep_connection">Удерживать соединение</string>
+    <string name="summary_checkbox_keep_connection">При долгой потере пакетов или обрыве связи не завершать трансляцию, а повторять подключение к хосту каждые 2 секунды до успеха. Полезно в поезде. Нажмите «Назад», чтобы прекратить попытки.</string>
+    <string name="keep_connection_retrying">Соединение потеряно. Переподключение (попытка %1$d)…</string>
+    <string name="keep_connection_restored">Соединение восстановлено</string>
     <string name="title_checkbox_resume_stream">Автовозобновление трансляции</string>
     <string name="summary_checkbox_resume_stream">Продолжать трансляцию при возврате в Moonlight из фона</string>
     <string name="category_host_settings">ПК</string>
