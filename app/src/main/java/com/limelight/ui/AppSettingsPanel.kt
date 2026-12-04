@@ -1,6 +1,7 @@
 package com.limelight.ui
 
 import android.content.res.Configuration
+import com.limelight.nvstream.http.TerminalCapability
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
@@ -173,6 +174,8 @@ fun AppSettingsPanel(
     displayOptions: List<AppDisplayOption>,
     selectedDisplayId: Int?,
     onOpenSettings: () -> Unit,
+    terminalCapability: TerminalCapability?,
+    onOpenTerminal: () -> Unit,
     onBackgroundModeSelected: (AppBackgroundMode) -> Unit,
     onScreenCombinationClick: () -> Unit,
     onScreenCombinationSelected: (Int) -> Unit,
@@ -325,6 +328,19 @@ fun AppSettingsPanel(
                             onClick = onOpenSettings
                         )
                     }
+                }
+                if (terminalCapability != null) {
+                    item(key = "terminal") {
+                        SectionNavigationTitle(
+                            title = stringResource(R.string.appview_terminal),
+                            value = stringResource(
+                                if (terminalCapability.available) R.string.appview_terminal_ready
+                                else R.string.appview_terminal_off
+                            ),
+                            onClick = onOpenTerminal
+                        )
+                    }
+                    item(key = "terminal-divider") { PanelDivider() }
                 }
                 item(key = "background-title") {
                     SectionTitle(stringResource(R.string.appview_background_mode_title))

@@ -1357,4 +1357,18 @@
     <string name="special_key_import_result">新增 %1$d 個，更新 %2$d 個</string>
     <!-- Special key panel: list edit hint -->
     <string name="crown_store_my_empty_message">可以在這裡匯入設定檔，或在串流中開啟「Crown → 切換配置 → 佈局」並新增。</string>
+    <string name="appview_terminal">遠端終端機</string>
+    <string name="appview_terminal_ready">開啟</string>
+    <string name="appview_terminal_off">主機未開啟</string>
+    <string name="terminal_title">遠端終端機</string>
+    <string name="terminal_start_failed">無法開啟終端機：%1$s</string>
+    <string name="terminal_session_lost">主機上的終端機工作階段已結束</string>
+    <string name="terminal_host_disabled">主機沒有開啟遠端終端機</string>
+    <string name="terminal_no_user">主機上沒有登入的使用者</string>
+    <string name="terminal_too_many">開啟的終端機太多了</string>
+    <string name="terminal_close_confirm">關閉終端機？主機上的 shell 會一起結束。</string>
+    <string name="terminal_close">關閉</string>
+    <string name="terminal_finished_hint">shell 已結束，點一下螢幕或按 Enter 關閉。</string>
+    <string name="terminal_enable_hint">這台主機沒有開啟遠端終端機。在主機的 sunshine.conf 加一行 remote_terminal_enabled = enabled，然後重新啟動 Sunshine。</string>
+    <string name="terminal_unsupported_host">這台主機無法執行遠端終端機，需要 Windows 10 1809 或更新版本。</string>
 </resources>

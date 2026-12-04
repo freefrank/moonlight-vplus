@@ -1239,6 +1239,51 @@ class NvHTTP(
     }
 
     // ---------------------------------------------------------------------------
+    // 远程终端 (Sunshine /api/v1/terminal)
+    //
+    // 主机用 ConPTY 以登录用户身份跑 shell，字节经同一个配对 HTTPS 端口来回；
+    // 终端在本机绘制。官方 Sunshine 没有这些路由，capability 会返回 404。
+    // ---------------------------------------------------------------------------
+
+    /**
+     * What the host offers as a remote terminal, or null when its Sunshine has
+     * none. Blocks; do not call from the UI thread.
+     */
+    @Throws(IOException::class, InterruptedException::class)
+    fun getTerminalCapability(): TerminalCapability? {
+        val url = getHttpsUrl(true).newBuilder()
+            .addPathSegments("api/v1/terminal/capability")
+            .build()
+        val request = Request.Builder().url(url).get().build()
+        clipboardBlobClient().newCall(request).execute().use { response ->
+            if (response.code == 404) return null
+            if (!response.isSuccessful) {
+                throw HostHttpResponseException(response.code, response.message)
+            }
+            val json = JSONObject(response.body.string())
+            return TerminalCapability(
+                enabled = json.optBoolean("enabled"),
+                available = json.optBoolean("available"),
+                reason = json.optString("reason"),
+            )
+        }
+    }
+
+    /**
+     * The mTLS client and base URL (`https://host:port/api/v1/terminal`) for the
+     * terminal session routes. The client keeps connections alive so each
+     * keystroke does not pay for a new TLS handshake. Blocks on first use.
+     */
+    @Throws(IOException::class, InterruptedException::class)
+    fun terminalEndpoint(): Pair<OkHttpClient, HttpUrl> {
+        val client = httpClientLongConnectTimeout.newBuilder()
+            .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES))
+            .build()
+        val url = getHttpsUrl(true).newBuilder().addPathSegments("api/v1/terminal").build()
+        return client to url
+    }
+
+    // ---------------------------------------------------------------------------
     // 剪贴板 blob 通道 (Sunshine /api/v1/clipboard/blob)
     //
     // 当 0x5508 控制包负载（>~64 KiB）超过 ENet 帧上限时，先把数据上传到
@@ -1618,6 +1663,17 @@ data class NetworkFeedback(
 data class AbrAction(
     val newBitrate: Int?,
     val reason: String?
+)
+
+// ---------------------------------------------------------------------------
+// 远程终端 (Sunshine /api/v1/terminal)
+// ---------------------------------------------------------------------------
+
+/** The host's remote terminal: [enabled] by its owner, [available] to start now. */
+data class TerminalCapability(
+    val enabled: Boolean,
+    val available: Boolean,
+    val reason: String,
 )
 
 // ---------------------------------------------------------------------------

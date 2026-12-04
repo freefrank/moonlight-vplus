@@ -46,5 +46,6 @@ include ':app'
 include ':framegen'
 include ':pyrowave-runtime'
 include ':usbip-backend'
+include ':terminal-view'
 include ':moonlight-haptics-android'
 project(':moonlight-haptics-android').projectDir = audioHapticsAndroidDir

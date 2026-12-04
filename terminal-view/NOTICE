@@ -1,0 +1,9 @@
+This module contains the terminal-emulator and terminal-view libraries of
+Termux (https://github.com/termux/termux-app, tag v0.118.3), which are based on
+Android-Terminal-Emulator by Jack Palevich and are licensed under the Apache
+License, Version 2.0 (see LICENSE).
+
+Modifications for Moonlight V+:
+- com/termux/terminal/TerminalSession.java is rewritten to drive a remote shell
+  through TerminalSession.Transport instead of a local pseudo-terminal.
+- com/termux/terminal/JNI.java and the native pty code are removed.

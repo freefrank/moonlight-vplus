@@ -1,0 +1,26 @@
+// :terminal-view — the terminal emulator and view of Termux (terminal-emulator +
+// terminal-view, v0.118.3, Apache License 2.0; see LICENSE and NOTICE here).
+// TerminalSession is rewritten to talk to a remote shell through
+// TerminalSession.Transport instead of forking a local process, so the module
+// carries no native code.
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace 'com.termux.view'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 22
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+dependencies {
+    implementation 'androidx.annotation:annotation:1.9.1'
+}

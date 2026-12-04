@@ -56,6 +56,7 @@ import com.limelight.computers.PairStatePreflight
 import com.limelight.grid.AppGridAdapter
 import com.limelight.grid.assets.CachedAppAssetLoader
 import com.limelight.nvstream.http.ComputerDetails
+import com.limelight.nvstream.http.TerminalCapability
 import com.limelight.nvstream.http.NvApp
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.NvHTTP.DisplayInfo
@@ -211,6 +212,8 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
     private lateinit var topDropdownPanel: ComposeView
     private lateinit var topPanelHandleController: TopPanelHandleController
     private var isPanelOpen by mutableStateOf(false)
+    /** The host's remote terminal; null hides the entry (its Sunshine has none). */
+    private var terminalCapability by mutableStateOf<TerminalCapability?>(null)
     private var displayOptions by mutableStateOf<List<AppDisplayOption>>(emptyList())
     private var selectedDisplayId by mutableStateOf<Int?>(null)
     private var screenCombinationOptions by mutableStateOf<List<AppScreenCombinationOption>>(emptyList())
@@ -516,6 +519,8 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
                 displayOptions = displayOptions,
                 selectedDisplayId = selectedDisplayId,
                 onOpenSettings = { openStreamSettings() },
+                terminalCapability = terminalCapability,
+                onOpenTerminal = { openTerminal() },
                 onBackgroundModeSelected = { selectAppBackgroundMode(it) },
                 onScreenCombinationClick = { showScreenCombinationModeView() },
                 onScreenCombinationSelected = { selectScreenCombinationMode(it) },
@@ -642,6 +647,46 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
     private fun openStreamSettings() {
         closeTopPanel()
         startActivity(Intent(this, com.limelight.preferences.StreamSettings::class.java))
+    }
+
+    // ==================== 远程终端 ====================
+
+    /** Ask the host whether its Sunshine offers a remote terminal; stock Sunshine answers 404. */
+    private fun checkTerminalCapability() {
+        uiScope.launch {
+            terminalCapability = try {
+                withContext(Dispatchers.IO) { getHostHttpClient()?.getTerminalCapability() }
+            } catch (e: Exception) {
+                LimeLog.info("Remote terminal capability unknown: " + e.message)
+                null
+            }
+        }
+    }
+
+    private fun openTerminal() {
+        val capability = terminalCapability ?: return
+        val comp = computer ?: return
+        val address = comp.activeAddress ?: return
+        val cert = comp.serverCert ?: return
+        val binder = managerBinder ?: return
+        closeTopPanel()
+        if (!capability.available) {
+            val dialog = android.app.AlertDialog.Builder(this, R.style.AppDialogStyle)
+                .setTitle(R.string.appview_terminal)
+                .setMessage(
+                    if (capability.enabled) getString(R.string.terminal_unsupported_host)
+                    else getString(R.string.terminal_enable_hint)
+                )
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            com.limelight.utils.AppDialogStyler.apply(dialog, this)
+            return
+        }
+        startActivity(
+            com.limelight.terminal.TerminalActivity.createIntent(
+                this, address, comp.httpsPort, binder.getUniqueId(), cert, comp.name
+            )
+        )
     }
 
     // ==================== UI 更新 ====================
@@ -1174,6 +1219,8 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
             updateAppViewTargetReminder()
             return
         }
+
+        checkTerminalCapability()
 
         uiScope.launch {
             try {
