@@ -212,8 +212,8 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
     private lateinit var topDropdownPanel: ComposeView
     private lateinit var topPanelHandleController: TopPanelHandleController
     private var isPanelOpen by mutableStateOf(false)
-    /** The host's remote terminal; null hides the entry (its Sunshine has none). */
-    private var terminalCapability by mutableStateOf<TerminalCapability?>(null)
+    /** The host's remote terminal; null hides its tile (the host's Sunshine has none). */
+    private var terminalCapability: TerminalCapability? = null
     private var displayOptions by mutableStateOf<List<AppDisplayOption>>(emptyList())
     private var selectedDisplayId by mutableStateOf<Int?>(null)
     private var screenCombinationOptions by mutableStateOf<List<AppScreenCombinationOption>>(emptyList())
@@ -519,8 +519,6 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
                 displayOptions = displayOptions,
                 selectedDisplayId = selectedDisplayId,
                 onOpenSettings = { openStreamSettings() },
-                terminalCapability = terminalCapability,
-                onOpenTerminal = { openTerminal() },
                 onBackgroundModeSelected = { selectAppBackgroundMode(it) },
                 onScreenCombinationClick = { showScreenCombinationModeView() },
                 onScreenCombinationSelected = { selectScreenCombinationMode(it) },
@@ -654,12 +652,22 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
     /** Ask the host whether its Sunshine offers a remote terminal; stock Sunshine answers 404. */
     private fun checkTerminalCapability() {
         uiScope.launch {
-            terminalCapability = try {
+            val capability = try {
                 withContext(Dispatchers.IO) { getHostHttpClient()?.getTerminalCapability() }
             } catch (e: Exception) {
                 LimeLog.info("Remote terminal capability unknown: " + e.message)
-                null
+                return@launch  // keep whatever the last answer was
             }
+            if (isFinishing || isDestroyed) return@launch
+            val adapter = appGridAdapter ?: return@launch
+            val hadTile = terminalCapability != null
+            terminalCapability = capability
+            if (hadTile == (capability != null)) return@launch
+            adapter.setTerminalItem(
+                capability?.let { AppObject(NvApp(getString(R.string.appview_terminal)).apply { appId = AppObject.TERMINAL_APP_ID }) }
+            )
+            adapter.notifyDataSetChanged()
+            currentRecyclerView?.let { checkAndUpdateLayout(it) }
         }
     }
 
@@ -977,7 +985,7 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
         return null
     }
 
-    private fun isBackgroundEligible(app: AppObject): Boolean = !app.isHidden || showHiddenApps
+    private fun isBackgroundEligible(app: AppObject): Boolean = !app.isTerminal && (!app.isHidden || showHiddenApps)
 
     /**
      * 计算最优的spanCount
@@ -1021,7 +1029,7 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
         }
 
         // 防抖切换背景
-        changeBackgroundWithDebounce(app)
+        if (!app.isTerminal) changeBackgroundWithDebounce(app)
 
         // 移动选中框动画
         if (selectionAnimator != null) {
@@ -1042,6 +1050,10 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
         val uuid = computer?.uuid ?: return
 
         lastSettingsExpanded = false
+        if (app.isTerminal) {
+            lastSettingsSummary = null
+            return
+        }
         lastSettingsSummary = manager.getLastSettingsSummary(uuid, app.app)
         reuseLastSettings = manager.isUseLastSettingsEnabled
     }
@@ -1897,6 +1909,7 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
             // Handle removed apps - disable shortcuts
             for (i in 0 until (appGridAdapter?.count ?: 0)) {
                 val existingApp = appGridAdapter?.getItem(i) as AppObject
+                if (existingApp.isTerminal) continue
                 var stillExists = false
 
                 for (app in appList) {
@@ -2205,6 +2218,10 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
     private fun handleItemClick(position: Int, item: Any) {
         val app = item as AppObject
         handleSelectionChange(position, app)
+        if (app.isTerminal) {
+            openTerminal()
+            return
+        }
 
         if (lastRunningAppId != 0) {
             showAppActionSheetForPosition(position)
@@ -2264,6 +2281,7 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
     private fun handleItemLongClick(position: Int, item: Any): Boolean {
         val app = item as AppObject
         handleSelectionChange(position, app)
+        if (app.isTerminal) return false
         return showAppActionSheetForPosition(position)
     }
 
@@ -2281,6 +2299,7 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
         val adapter = appGridAdapter ?: return false
         if (position !in 0 until adapter.count) return false
         val app = adapter.getItem(position) as AppObject
+        if (app.isTerminal) return false
         AppActionSheet.show(
             context = this,
             title = app.app.appName,
@@ -2312,6 +2331,10 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
         listView.setOnItemClickListener { _, view, pos, _ ->
             val app = adapter.getItem(pos) as AppObject
             handleSelectionChange(pos, app)
+            if (app.isTerminal) {
+                openTerminal()
+                return@setOnItemClickListener
+            }
 
             if (lastRunningAppId != 0) {
                 showAppActionSheet(pos, view)
@@ -2378,6 +2401,14 @@ class AppView : ThemedComponentActivity(), AdapterFragmentCallbacks {
     class AppObject(val app: NvApp) {
         var isRunning = false
         var isHidden = false
+
+        /** The remote terminal tile, not an app on the host. */
+        val isTerminal: Boolean get() = app.appId == TERMINAL_APP_ID
+
+        companion object {
+            /** Host app ids are positive; this one never collides. */
+            const val TERMINAL_APP_ID = -0x7e57
+        }
 
         override fun toString(): String {
             return app.appName

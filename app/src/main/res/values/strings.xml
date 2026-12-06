@@ -2708,8 +2708,6 @@ Tap again to replace it.</string>
     <string name="special_key_import_result">Added %1$d, updated %2$d</string>
     <!-- Special key panel: list edit hint -->
     <string name="appview_terminal">Remote terminal</string>
-    <string name="appview_terminal_ready">Open</string>
-    <string name="appview_terminal_off">Off on host</string>
     <string name="terminal_title">Remote terminal</string>
     <string name="terminal_start_failed">Could not open the terminal: %1$s</string>
     <string name="terminal_session_lost">The terminal session on the host has ended</string>
@@ -2721,4 +2719,13 @@ Tap again to replace it.</string>
     <string name="terminal_finished_hint">The shell has exited. Tap or press Enter to close.</string>
     <string name="terminal_enable_hint">The remote terminal is off on this host. To turn it on, add remote_terminal_enabled = enabled to sunshine.conf on the host and restart Sunshine.</string>
     <string name="terminal_unsupported_host">This host cannot run a remote terminal. It needs Windows 10 1809 or later.</string>
+    <string name="terminal_font_title">Font</string>
+    <string name="terminal_font_bundled">JetBrains Mono (default)</string>
+    <string name="terminal_font_system">System monospace</string>
+    <string name="terminal_font_import">Import a font file…</string>
+    <string name="terminal_font_custom">Imported font</string>
+    <string name="terminal_font_invalid">This file is not a font that can be used</string>
+    <string name="terminal_font_smaller">A−</string>
+    <string name="terminal_font_larger">A+</string>
+    <string name="terminal_font_reset_size">Default size</string>
 </resources>

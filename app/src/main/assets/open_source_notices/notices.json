@@ -80,6 +80,14 @@
     "licenseFile": "iperf3-LICENSE.txt"
   },
   {
+    "id": "jetbrains-mono",
+    "name": "JetBrains Mono",
+    "version": "2.304",
+    "url": "https://github.com/JetBrains/JetBrainsMono",
+    "license": "OFL-1.1",
+    "licenseFile": "jetbrains-mono-OFL.txt"
+  },
+  {
     "id": "libfvad",
     "name": "libfvad / WebRTC VAD",
     "version": "532ab666c20d3cfda38bca63abbb0f152706c369",
@@ -182,6 +190,14 @@
     "url": "https://github.com/gabime/spdlog",
     "license": "MIT",
     "licenseFile": "spdlog-LICENSE.txt"
+  },
+  {
+    "id": "termux-terminal",
+    "name": "Termux terminal-emulator and terminal-view",
+    "version": "v0.118.3 (modified)",
+    "url": "https://github.com/termux/termux-app",
+    "license": "Apache-2.0",
+    "licenseFile": "termux-terminal-LICENSE.txt"
   },
   {
     "id": "toml11",

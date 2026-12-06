@@ -5,9 +5,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -34,6 +37,7 @@ import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.IOException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -54,6 +58,7 @@ class TerminalActivity : ThemedActivity() {
     private var ctrlButton: TextView? = null
     private var altButton: TextView? = null
     private var sessionFinished = false
+    private lateinit var prefs: SharedPreferences
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,14 +73,13 @@ class TerminalActivity : ThemedActivity() {
         }
         title = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.terminal_title)
 
-        fontSizePx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP, DEFAULT_FONT_SP, resources.displayMetrics
-        ).toInt()
+        prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fontSizePx = prefs.getInt(PREF_FONT_SIZE_PX, 0).takeIf { it > 0 } ?: defaultFontSizePx()
 
         terminalView = TerminalView(this, null).apply {
             setTerminalViewClient(viewClient)
             setTextSize(fontSizePx)
-            setTypeface(Typeface.MONOSPACE)
+            setTypeface(loadTypeface())
             isFocusable = true
             isFocusableInTouchMode = true
             setBackgroundColor(Color.BLACK)
@@ -163,6 +167,133 @@ class TerminalActivity : ThemedActivity() {
         AppDialogStyler.apply(dialog, this)
     }
 
+    // ---- Font ----
+
+    private fun defaultFontSizePx() = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP, DEFAULT_FONT_SP, resources.displayMetrics
+    ).toInt()
+
+    private fun customFontFile() = File(filesDir, CUSTOM_FONT_PATH)
+
+    /** The chosen font, falling back to the bundled one if it cannot be loaded. */
+    private fun loadTypeface(): Typeface {
+        when (prefs.getString(PREF_FONT, FONT_BUNDLED)) {
+            FONT_SYSTEM -> return Typeface.MONOSPACE
+            FONT_CUSTOM -> readFontFile(customFontFile())?.let { return it }
+        }
+        return runCatching { Typeface.createFromAsset(assets, BUNDLED_FONT_ASSET) }.getOrDefault(Typeface.MONOSPACE)
+    }
+
+    /** Null when the file is missing or is not a font Android can read. */
+    private fun readFontFile(file: File): Typeface? {
+        if (!file.isFile) return null
+        val typeface = runCatching { Typeface.createFromFile(file) }.getOrNull()
+        // Newer Android versions return the default face instead of throwing.
+        return typeface?.takeIf { it != Typeface.DEFAULT }
+    }
+
+    private fun setFont(choice: String) {
+        prefs.edit().putString(PREF_FONT, choice).apply()
+        terminalView.setTypeface(loadTypeface())
+    }
+
+    private fun setFontSize(px: Int) {
+        val min = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 6f, resources.displayMetrics).toInt()
+        val max = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 40f, resources.displayMetrics).toInt()
+        fontSizePx = px.coerceIn(min, max)
+        terminalView.setTextSize(fontSizePx)
+        prefs.edit().putInt(PREF_FONT_SIZE_PX, fontSizePx).apply()
+    }
+
+    private fun showFontDialog() {
+        val customName = prefs.getString(PREF_CUSTOM_FONT_NAME, null)?.takeIf { customFontFile().isFile }
+        val choices = buildList {
+            add(FONT_BUNDLED to getString(R.string.terminal_font_bundled))
+            add(FONT_SYSTEM to getString(R.string.terminal_font_system))
+            if (customName != null) add(FONT_CUSTOM to customName)
+            add(FONT_IMPORT to getString(R.string.terminal_font_import))
+        }
+        val current = prefs.getString(PREF_FONT, FONT_BUNDLED)
+        val checked = choices.indexOfFirst { it.first == current }.coerceAtLeast(0)
+        val dialog = AlertDialog.Builder(this, R.style.AppDialogStyle)
+            .setTitle(R.string.terminal_font_title)
+            .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), checked) { dialog, which ->
+                dialog.dismiss()
+                val choice = choices[which].first
+                if (choice == FONT_IMPORT) pickFontFile() else setFont(choice)
+            }
+            .setNeutralButton(R.string.terminal_font_smaller) { _, _ -> setFontSize(fontSizePx - 2) }
+            .setPositiveButton(R.string.terminal_font_larger) { _, _ -> setFontSize(fontSizePx + 2) }
+            .setNegativeButton(R.string.terminal_font_reset_size) { _, _ -> setFontSize(defaultFontSizePx()) }
+            .show()
+        AppDialogStyler.apply(dialog, this)
+    }
+
+    private fun pickFontFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("font/ttf", "font/otf", "font/*", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream"))
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_FONT_FILE)
+        } catch (e: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, R.string.terminal_font_invalid, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_FONT_FILE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        thread(name = "terminal-font", isDaemon = true) {
+            val name = importFont(uri)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (name == null) {
+                    Toast.makeText(this, R.string.terminal_font_invalid, Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.edit().putString(PREF_CUSTOM_FONT_NAME, name).apply()
+                    setFont(FONT_CUSTOM)
+                }
+            }
+        }
+    }
+
+    /** Copy the picked font into app storage; returns its display name, or null if it is not usable. */
+    private fun importFont(uri: Uri): String? {
+        val target = customFontFile()
+        val staging = File(target.parentFile, "import.tmp")
+        return try {
+            target.parentFile?.mkdirs()
+            contentResolver.openInputStream(uri)?.use { input ->
+                staging.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            if (staging.length() > MAX_FONT_BYTES || readFontFile(staging) == null) {
+                staging.delete()
+                return null
+            }
+            if (!staging.renameTo(target)) {
+                staging.copyTo(target, overwrite = true)
+                staging.delete()
+            }
+            displayName(uri) ?: getString(R.string.terminal_font_custom)
+        } catch (e: Exception) {
+            LimeLog.warning("Terminal: could not import a font: ${e.message}")
+            staging.delete()
+            null
+        }
+    }
+
+    private fun displayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
+
     private fun showKeyboard() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         terminalView.post { imm.showSoftInput(terminalView, InputMethodManager.SHOW_IMPLICIT) }
@@ -203,6 +334,7 @@ class TerminalActivity : ThemedActivity() {
         key("END") { sendKey(KeyEvent.KEYCODE_MOVE_END) }
         key("PGUP") { sendKey(KeyEvent.KEYCODE_PAGE_UP) }
         key("PGDN") { sendKey(KeyEvent.KEYCODE_PAGE_DOWN) }
+        key("Aa") { showFontDialog() }
         key("⌨") { toggleKeyboard() }
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -235,11 +367,7 @@ class TerminalActivity : ThemedActivity() {
     private val viewClient = object : TerminalViewClient {
         override fun onScale(scale: Float): Float {
             if (scale < 0.9f || scale > 1.1f) {
-                val step = if (scale > 1f) 2 else -2
-                val min = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 6f, resources.displayMetrics).toInt()
-                val max = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 40f, resources.displayMetrics).toInt()
-                fontSizePx = (fontSizePx + step).coerceIn(min, max)
-                terminalView.setTextSize(fontSizePx)
+                setFontSize(fontSizePx + if (scale > 1f) 2 else -2)
                 return 1f
             }
             return scale
@@ -325,6 +453,18 @@ class TerminalActivity : ThemedActivity() {
         private const val EXTRA_TITLE = "com.limelight.terminal.TITLE"
         private const val DEFAULT_FONT_SP = 12f
         private const val TRANSCRIPT_ROWS = 5000
+        private const val REQUEST_FONT_FILE = 0x7e01
+        private const val PREFS = "terminal"
+        private const val PREF_FONT = "font"
+        private const val PREF_FONT_SIZE_PX = "font_size_px"
+        private const val PREF_CUSTOM_FONT_NAME = "custom_font_name"
+        private const val FONT_BUNDLED = "bundled"
+        private const val FONT_SYSTEM = "system"
+        private const val FONT_CUSTOM = "custom"
+        private const val FONT_IMPORT = "import"
+        private const val BUNDLED_FONT_ASSET = "terminal/JetBrainsMono-Regular.ttf"
+        private const val CUSTOM_FONT_PATH = "terminal/custom-font"
+        private const val MAX_FONT_BYTES = 64L * 1024 * 1024
 
         @JvmStatic
         fun createIntent(

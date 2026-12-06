@@ -2628,8 +2628,6 @@
     <string name="special_key_import_result">新增 %1$d 个，更新 %2$d 个</string>
     <!-- Special key panel: list edit hint -->
     <string name="appview_terminal">远程终端</string>
-    <string name="appview_terminal_ready">打开</string>
-    <string name="appview_terminal_off">主机未开启</string>
     <string name="terminal_title">远程终端</string>
     <string name="terminal_start_failed">无法打开终端：%1$s</string>
     <string name="terminal_session_lost">主机上的终端会话已结束</string>
@@ -2641,4 +2639,13 @@
     <string name="terminal_finished_hint">shell 已退出，点一下屏幕或按回车关闭。</string>
     <string name="terminal_enable_hint">这台主机没有开启远程终端。在主机的 sunshine.conf 里加一行 remote_terminal_enabled = enabled，然后重启 Sunshine。</string>
     <string name="terminal_unsupported_host">这台主机不能运行远程终端，需要 Windows 10 1809 或更新版本。</string>
+    <string name="terminal_font_title">字体</string>
+    <string name="terminal_font_bundled">JetBrains Mono（默认）</string>
+    <string name="terminal_font_system">系统等宽字体</string>
+    <string name="terminal_font_import">导入字体文件…</string>
+    <string name="terminal_font_custom">导入的字体</string>
+    <string name="terminal_font_invalid">这个文件不是可用的字体</string>
+    <string name="terminal_font_smaller">A−</string>
+    <string name="terminal_font_larger">A+</string>
+    <string name="terminal_font_reset_size">默认字号</string>
 </resources>

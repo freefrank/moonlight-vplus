@@ -2362,8 +2362,6 @@
     <string name="special_key_import_result">Добавлено: %1$d, обновлено: %2$d</string>
     <!-- Special key panel: list edit hint -->
     <string name="appview_terminal">Удалённый терминал</string>
-    <string name="appview_terminal_ready">Открыть</string>
-    <string name="appview_terminal_off">Выключен на хосте</string>
     <string name="terminal_title">Удалённый терминал</string>
     <string name="terminal_start_failed">Не удалось открыть терминал: %1$s</string>
     <string name="terminal_session_lost">Сеанс терминала на хосте завершён</string>
@@ -2375,4 +2373,13 @@
     <string name="terminal_finished_hint">Оболочка завершилась. Коснитесь экрана или нажмите Enter, чтобы закрыть.</string>
     <string name="terminal_enable_hint">На этом хосте удалённый терминал выключен. Чтобы включить его, добавьте в sunshine.conf строку remote_terminal_enabled = enabled и перезапустите Sunshine.</string>
     <string name="terminal_unsupported_host">Этот хост не может запустить удалённый терминал: нужна Windows 10 1809 или новее.</string>
+    <string name="terminal_font_title">Шрифт</string>
+    <string name="terminal_font_bundled">JetBrains Mono (по умолчанию)</string>
+    <string name="terminal_font_system">Системный моноширинный</string>
+    <string name="terminal_font_import">Импортировать файл шрифта…</string>
+    <string name="terminal_font_custom">Импортированный шрифт</string>
+    <string name="terminal_font_invalid">Этот файл не является пригодным шрифтом</string>
+    <string name="terminal_font_smaller">A−</string>
+    <string name="terminal_font_larger">A+</string>
+    <string name="terminal_font_reset_size">Размер по умолчанию</string>
 </resources>
