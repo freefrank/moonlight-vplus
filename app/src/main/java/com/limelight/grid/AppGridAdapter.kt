@@ -3,9 +3,6 @@ package com.limelight.grid
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
@@ -156,10 +153,13 @@ class AppGridAdapter(
         obj: AppView.AppObject
     ) {
         if (obj.isTerminal) {
-            imgView?.setImageBitmap(terminalPoster ?: drawTerminalPoster().also { terminalPoster = it })
+            val poster = terminalPoster ?: BitmapFactory.decodeResource(context.resources, R.drawable.terminal_poster)
+                .also { terminalPoster = it }
+            imgView?.setImageBitmap(poster)
             imgView?.visibility = View.VISIBLE
+            // Like other apps with box art, the name is in the picture; the label is only for placeholders.
             txtView?.text = obj.app.appName
-            txtView?.visibility = View.VISIBLE
+            txtView?.visibility = View.GONE
             overlayView?.visibility = View.GONE
             parentView.alpha = 1.0f
             return
@@ -180,24 +180,6 @@ class AppGridAdapter(
 
     companion object {
         private const val ART_WIDTH_PX = 300
-
-        /** Box art for the remote terminal tile: a prompt on a dark card. */
-        private fun drawTerminalPoster(): Bitmap {
-            val width = 300
-            val height = 400
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            canvas.drawColor(0xFF15181D.toInt())
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF7EE787.toInt()
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                textSize = 120f
-                textAlign = Paint.Align.CENTER
-            }
-            val baseline = height / 2f - (paint.descent() + paint.ascent()) / 2f - 30f
-            canvas.drawText(">_", width / 2f, baseline, paint)
-            return bitmap
-        }
 
         fun getItemWidthForPreferences(context: Context, prefs: PreferenceConfiguration): Int {
             val widthRes = if (prefs.smallIconMode) {
