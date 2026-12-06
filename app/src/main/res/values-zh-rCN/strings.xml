@@ -2648,4 +2648,9 @@
     <string name="terminal_font_smaller">A−</string>
     <string name="terminal_font_larger">A+</string>
     <string name="terminal_font_reset_size">默认字号</string>
+    <string name="terminal_tab_default">终端</string>
+    <string name="terminal_new_session">新建终端</string>
+    <string name="terminal_end">结束</string>
+    <string name="terminal_end_confirm">结束 %1$s？主机上的这个 shell 会结束。</string>
+    <string name="terminal_left_running">终端仍在主机上运行，再次打开会回到这里。</string>
 </resources>

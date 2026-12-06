@@ -2382,4 +2382,9 @@
     <string name="terminal_font_smaller">A−</string>
     <string name="terminal_font_larger">A+</string>
     <string name="terminal_font_reset_size">Размер по умолчанию</string>
+    <string name="terminal_tab_default">Оболочка</string>
+    <string name="terminal_new_session">Новая оболочка</string>
+    <string name="terminal_end">Завершить</string>
+    <string name="terminal_end_confirm">Завершить %1$s? Оболочка на хосте завершится.</string>
+    <string name="terminal_left_running">Оболочки продолжают работать на хосте. Откройте терминал снова, чтобы вернуться к ним.</string>
 </resources>

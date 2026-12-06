@@ -2728,4 +2728,9 @@ Tap again to replace it.</string>
     <string name="terminal_font_smaller">A−</string>
     <string name="terminal_font_larger">A+</string>
     <string name="terminal_font_reset_size">Default size</string>
+    <string name="terminal_tab_default">Shell</string>
+    <string name="terminal_new_session">New shell</string>
+    <string name="terminal_end">End</string>
+    <string name="terminal_end_confirm">End %1$s? The shell on the host will end.</string>
+    <string name="terminal_left_running">The shells keep running on the host. Open the terminal again to come back to them.</string>
 </resources>

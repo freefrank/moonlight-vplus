@@ -1378,4 +1378,9 @@
     <string name="terminal_font_smaller">A−</string>
     <string name="terminal_font_larger">A+</string>
     <string name="terminal_font_reset_size">預設字級</string>
+    <string name="terminal_tab_default">終端機</string>
+    <string name="terminal_new_session">新增終端機</string>
+    <string name="terminal_end">結束</string>
+    <string name="terminal_end_confirm">結束 %1$s？主機上的這個 shell 會結束。</string>
+    <string name="terminal_left_running">終端機仍在主機上執行，再次開啟會回到這裡。</string>
 </resources>

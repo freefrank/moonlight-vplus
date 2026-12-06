@@ -44,20 +44,40 @@ import java.security.cert.X509Certificate
 import kotlin.concurrent.thread
 
 /**
- * A shell on the host, drawn here. The bytes go through the host's paired
+ * Shells on the host, drawn here. The bytes go through the host's paired
  * HTTPS port ([RemoteTerminalTransport]); the screen is Termux's terminal view.
+ *
+ * Each shell is a tab. When the host can list its shells, leaving keeps them
+ * running there and the next visit reattaches to them.
  */
 class TerminalActivity : ThemedActivity() {
 
+    /** One shell on the host and the emulator that draws it. */
+    private class Tab(
+        val transport: RemoteTerminalTransport,
+        val session: TerminalSession,
+        var id: String?,
+        var number: Int,
+        var title: String,
+    ) {
+        var finished = false
+    }
+
     private lateinit var terminalView: TerminalView
-    private var session: TerminalSession? = null
-    private var transport: RemoteTerminalTransport? = null
+    private lateinit var tabRow: LinearLayout
+    private lateinit var tabScroll: HorizontalScrollView
+    private val tabs = mutableListOf<Tab>()
+    private var current: Tab? = null
+    private var client: okhttp3.OkHttpClient? = null
+    private var baseUrl: okhttp3.HttpUrl? = null
+    /** The host keeps a shell running after we leave, so leaving does not end it. */
+    private var persistent = false
+    private var hostKey = ""
     private var fontSizePx = 0
     private var ctrlDown = false
     private var altDown = false
     private var ctrlButton: TextView? = null
     private var altButton: TextView? = null
-    private var sessionFinished = false
     private lateinit var prefs: SharedPreferences
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +92,7 @@ class TerminalActivity : ThemedActivity() {
             return
         }
         title = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.terminal_title)
+        hostKey = "$host|$uniqueId"
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         fontSizePx = prefs.getInt(PREF_FONT_SIZE_PX, 0).takeIf { it > 0 } ?: defaultFontSizePx()
@@ -85,9 +106,17 @@ class TerminalActivity : ThemedActivity() {
             setBackgroundColor(Color.BLACK)
         }
 
+        tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(BAR_COLOR)
+            visibility = View.GONE
+            addView(tabRow)
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
+            addView(tabScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(terminalView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(buildExtraKeys(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -111,7 +140,8 @@ class TerminalActivity : ThemedActivity() {
                     PlatformBinding.getCryptoProvider(this)
                 )
                 val (client, url) = http.terminalEndpoint()
-                runOnUiThread { attach(client, url) }
+                val existing = RemoteTerminalTransport.listSessions(client, url)
+                runOnUiThread { onConnected(client, url, existing) }
             } catch (e: Exception) {
                 LimeLog.warning("Terminal: could not reach the host: ${e.message}")
                 runOnUiThread {
@@ -122,22 +152,144 @@ class TerminalActivity : ThemedActivity() {
         }
     }
 
-    private fun attach(client: okhttp3.OkHttpClient, url: okhttp3.HttpUrl) {
+    /** [existing] is null when the host cannot keep shells; otherwise the shells we left there. */
+    private fun onConnected(
+        client: okhttp3.OkHttpClient,
+        url: okhttp3.HttpUrl,
+        existing: List<RemoteTerminalTransport.RemoteSession>?,
+    ) {
         if (isFinishing || isDestroyed) return
+        this.client = client
+        this.baseUrl = url
+        persistent = existing != null
+        tabScroll.visibility = View.VISIBLE
+        val running = existing.orEmpty().filter { !it.exited }
+        if (running.isEmpty()) {
+            newTab()
+        } else {
+            running.forEach { addTab(it) }
+            val last = prefs.getString(PREF_LAST_SESSION + hostKey, null)
+            select(tabs.firstOrNull { it.id == last } ?: tabs.first())
+        }
+        showKeyboard()
+    }
+
+    // ---- Tabs ----
+
+    private fun addTab(existing: RemoteTerminalTransport.RemoteSession?): Tab? {
+        val client = client ?: return null
+        val url = baseUrl ?: return null
         val transport = RemoteTerminalTransport(
             client, url,
             RemoteTerminalTransport.Messages(
                 startFailed = { reason -> getString(R.string.terminal_start_failed, describe(reason)) },
                 sessionLost = getString(R.string.terminal_session_lost),
-            )
+            ),
+            existingId = existing?.id,
         )
-        this.transport = transport
         val session = TerminalSession(transport, TRANSCRIPT_ROWS, sessionClient)
-        this.session = session
-        terminalView.attachSession(session)
-        terminalView.requestFocus()
-        showKeyboard()
+        val tab = Tab(transport, session, existing?.id, existing?.number ?: 0, existing?.title.orEmpty())
+        transport.onCreated = { id, number ->
+            runOnUiThread {
+                tab.id = id
+                tab.number = number
+                if (current === tab) rememberCurrent()
+                refreshTabs()
+            }
+        }
+        tabs += tab
+        refreshTabs()
+        return tab
     }
+
+    private fun newTab() {
+        if (tabs.size >= MAX_TABS) {
+            Toast.makeText(this, getString(R.string.terminal_start_failed, getString(R.string.terminal_too_many)), Toast.LENGTH_SHORT).show()
+            return
+        }
+        addTab(null)?.let { select(it) }
+    }
+
+    private fun select(tab: Tab) {
+        current = tab
+        terminalView.attachSession(tab.session)
+        terminalView.requestFocus()
+        rememberCurrent()
+        refreshTabs()
+    }
+
+    private fun rememberCurrent() {
+        val id = current?.id ?: return
+        prefs.edit().putString(PREF_LAST_SESSION + hostKey, id).apply()
+    }
+
+    /** Remove a tab; [endShell] ends its shell on the host, otherwise it is only let go. */
+    private fun closeTab(tab: Tab, endShell: Boolean) {
+        if (endShell) tab.session.finishIfRunning() else tab.transport.detach()
+        val index = tabs.indexOf(tab)
+        tabs.remove(tab)
+        if (tabs.isEmpty()) {
+            current = null
+            finish()
+            return
+        }
+        if (current === tab) select(tabs[index.coerceAtMost(tabs.size - 1)]) else refreshTabs()
+    }
+
+    private fun confirmEnd(tab: Tab) {
+        if (tab.finished) {
+            closeTab(tab, endShell = false)
+            return
+        }
+        val dialog = AlertDialog.Builder(this, R.style.AppDialogStyle)
+            .setMessage(getString(R.string.terminal_end_confirm, tabLabel(tab)))
+            .setPositiveButton(R.string.terminal_end) { _, _ -> closeTab(tab, endShell = true) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        AppDialogStyler.apply(dialog, this)
+    }
+
+    private fun tabLabel(tab: Tab): String {
+        // Shells set titles like "C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe".
+        val name = tab.title.trim().substringAfterLast('\\').substringAfterLast('/')
+            .removeSuffix(".exe").removeSuffix(".EXE")
+            .ifEmpty { getString(R.string.terminal_tab_default) }
+            .let { if (it.length > MAX_TAB_TITLE) it.take(MAX_TAB_TITLE - 1) + "…" else it }
+        return if (tab.number > 0) "${tab.number} $name" else name
+    }
+
+    private fun refreshTabs() {
+        tabRow.removeAllViews()
+        for (tab in tabs) {
+            val active = tab === current
+            tabRow.addView(barButton(tabLabel(tab) + if (tab.finished) " ✕" else "").apply {
+                setBackgroundColor(if (active) ACTIVE_COLOR else Color.TRANSPARENT)
+                alpha = if (tab.finished && !active) 0.5f else 1f
+                setOnClickListener { if (current !== tab) select(tab) }
+                setOnLongClickListener { confirmEnd(tab); true }
+            })
+        }
+        tabRow.addView(barButton("+").apply {
+            contentDescription = getString(R.string.terminal_new_session)
+            setOnClickListener { newTab() }
+        })
+        current?.let { tab ->
+            val index = tabs.indexOf(tab)
+            tabScroll.post { tabRow.getChildAt(index)?.let { tabScroll.smoothScrollTo(it.left - dp(24), 0) } }
+        }
+    }
+
+    private fun barButton(label: String) = TextView(this).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        textSize = 14f
+        gravity = Gravity.CENTER
+        minWidth = dp(44)
+        isSingleLine = true
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+    }
+
+    private fun tabOf(session: TerminalSession) = tabs.firstOrNull { it.session === session }
 
     private fun describe(reason: String) = when (reason) {
         "disabled" -> getString(R.string.terminal_host_disabled)
@@ -147,14 +299,18 @@ class TerminalActivity : ThemedActivity() {
     }
 
     override fun onDestroy() {
-        session?.finishIfRunning()
-        transport?.close()
+        for (tab in tabs) {
+            if (persistent || tab.finished) tab.transport.detach() else tab.session.finishIfRunning()
+        }
+        tabs.clear()
         super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (sessionFinished || session == null) {
+        val running = tabs.any { !it.finished }
+        if (!running || persistent) {
+            if (running) Toast.makeText(this, R.string.terminal_left_running, Toast.LENGTH_SHORT).show()
             @Suppress("DEPRECATION")
             super.onBackPressed()
             return
@@ -374,7 +530,8 @@ class TerminalActivity : ThemedActivity() {
         }
 
         override fun onSingleTapUp(e: MotionEvent) {
-            if (sessionFinished) finish() else showKeyboard()
+            val tab = current
+            if (tab != null && tab.finished) closeTab(tab, endShell = false) else showKeyboard()
         }
 
         override fun shouldBackButtonBeMappedToEscape() = false
@@ -384,8 +541,9 @@ class TerminalActivity : ThemedActivity() {
         override fun copyModeChanged(copyMode: Boolean) = Unit
 
         override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
-            if (sessionFinished && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
-                finish()
+            val tab = current
+            if (tab != null && tab.finished && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                closeTab(tab, endShell = false)
                 return true
             }
             return false
@@ -410,12 +568,25 @@ class TerminalActivity : ThemedActivity() {
     }
 
     private val sessionClient = object : TerminalSessionClient {
-        override fun onTextChanged(changedSession: TerminalSession) = terminalView.onScreenUpdated()
-        override fun onTitleChanged(changedSession: TerminalSession) = Unit
+        override fun onTextChanged(changedSession: TerminalSession) {
+            if (changedSession === terminalView.currentSession) terminalView.onScreenUpdated()
+        }
+
+        override fun onTitleChanged(changedSession: TerminalSession) {
+            val tab = tabOf(changedSession) ?: return
+            val title = changedSession.title ?: return
+            if (title == tab.title) return
+            tab.title = title
+            refreshTabs()
+        }
 
         override fun onSessionFinished(finishedSession: TerminalSession) {
-            sessionFinished = true
-            Toast.makeText(this@TerminalActivity, R.string.terminal_finished_hint, Toast.LENGTH_SHORT).show()
+            val tab = tabOf(finishedSession) ?: return
+            tab.finished = true
+            refreshTabs()
+            if (tab === current) {
+                Toast.makeText(this@TerminalActivity, R.string.terminal_finished_hint, Toast.LENGTH_SHORT).show()
+            }
         }
 
         override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
@@ -453,6 +624,11 @@ class TerminalActivity : ThemedActivity() {
         private const val EXTRA_TITLE = "com.limelight.terminal.TITLE"
         private const val DEFAULT_FONT_SP = 12f
         private const val TRANSCRIPT_ROWS = 5000
+        private const val MAX_TABS = 8
+        private const val MAX_TAB_TITLE = 18
+        private const val PREF_LAST_SESSION = "last_session|"
+        private val BAR_COLOR = 0xFF1E1E1E.toInt()
+        private val ACTIVE_COLOR = 0xFF3D7BD9.toInt()
         private const val REQUEST_FONT_FILE = 0x7e01
         private const val PREFS = "terminal"
         private const val PREF_FONT = "font"

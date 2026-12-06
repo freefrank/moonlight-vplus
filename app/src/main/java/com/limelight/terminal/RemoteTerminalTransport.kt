@@ -23,12 +23,27 @@ import java.util.concurrent.TimeUnit
  * time on [control], so keystrokes arrive in order. Output comes from a
  * server-sent event stream on its own thread. When that stream drops, it is
  * reopened from the last byte offset received, so a network blip loses nothing.
+ *
+ * With [existingId] it attaches to a shell that is already running on the host
+ * (one this client left earlier) instead of starting a new one.
  */
 class RemoteTerminalTransport(
     client: OkHttpClient,
     private val baseUrl: HttpUrl,
     private val messages: Messages,
+    private val existingId: String? = null,
 ) : TerminalSession.Transport {
+
+    /** A shell this client has on the host, from [listSessions]. */
+    data class RemoteSession(
+        val id: String,
+        val number: Int,
+        val title: String,
+        val exited: Boolean,
+    )
+
+    /** Called on a background thread once the host has started a new shell. */
+    @Volatile var onCreated: ((id: String, number: Int) -> Unit)? = null
 
     /** User-facing texts for the failures the terminal shows inline. */
     data class Messages(
@@ -65,9 +80,15 @@ class RemoteTerminalTransport(
         this.sink = sink
         control.execute {
             try {
-                val id = createSession(columns, rows)
+                val id = existingId ?: createSession(columns, rows)
                 sessionId = id
                 Thread({ readOutput(id) }, "terminal-output").apply { isDaemon = true }.start()
+                if (existingId != null) {
+                    // The host replays what it kept, then a size change makes it repaint the
+                    // whole screen, which corrects anything the replay cut off.
+                    synchronized(lock) { if (pendingSize == null) pendingSize = columns to rows }
+                    sendResize(id, columns, (rows - 1).coerceAtLeast(2))
+                }
                 flushInput()
                 flushResize()
             } catch (e: IOException) {
@@ -89,6 +110,14 @@ class RemoteTerminalTransport(
     override fun resize(columns: Int, rows: Int) {
         synchronized(lock) { pendingSize = columns to rows }
         submit { flushResize() }
+    }
+
+    /** Stop following the shell but leave it running on the host, to come back to later. */
+    fun detach() {
+        if (closed) return
+        closed = true
+        streamCall?.cancel()
+        control.shutdown()
     }
 
     override fun close() {
@@ -133,7 +162,10 @@ class RemoteTerminalTransport(
                 val error = runCatching { JSONObject(text).optString("error") }.getOrNull()
                 throw IOException(error?.takeIf { it.isNotEmpty() } ?: "HTTP ${response.code}")
             }
-            return JSONObject(text).getString("id")
+            val json = JSONObject(text)
+            val id = json.getString("id")
+            onCreated?.invoke(id, json.optInt("number"))
+            return id
         }
     }
 
@@ -164,7 +196,11 @@ class RemoteTerminalTransport(
     private fun flushResize() {
         val id = sessionId ?: return
         val size = synchronized(lock) { pendingSize.also { pendingSize = null } } ?: return
-        val body = JSONObject().put("cols", size.first).put("rows", size.second).toString().toRequestBody(JSON)
+        sendResize(id, size.first, size.second)
+    }
+
+    private fun sendResize(id: String, columns: Int, rows: Int) {
+        val body = JSONObject().put("cols", columns).put("rows", rows).toString().toRequestBody(JSON)
         try {
             execute(
                 Request.Builder()
@@ -251,11 +287,40 @@ class RemoteTerminalTransport(
         sink?.let(report)
     }
 
-    private companion object {
-        val JSON = "application/json".toMediaType()
-        val OCTETS = "application/octet-stream".toMediaType()
-        const val INPUT_ATTEMPTS = 5
-        const val RETRY_DELAY_MS = 1000L
-        const val MAX_RETRY_DELAY_MS = 5000L
+    companion object {
+        /**
+         * The shells this client has on the host, or null when the host's Sunshine
+         * cannot list them (it ends a shell once the client leaves). Blocks.
+         */
+        @JvmStatic
+        @Throws(IOException::class)
+        fun listSessions(client: OkHttpClient, baseUrl: HttpUrl): List<RemoteSession>? {
+            val request = Request.Builder()
+                .url(baseUrl.newBuilder().addPathSegment("sessions").build())
+                .get()
+                .build()
+            client.newBuilder().callTimeout(15, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
+                if (response.code == 404 || response.code == 405) return null
+                // Turned off on the host: let starting a shell report why.
+                if (response.code == 401 || response.code == 403) return emptyList()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                val sessions = JSONObject(response.body.string()).optJSONArray("sessions") ?: return emptyList()
+                return (0 until sessions.length()).map { i ->
+                    val item = sessions.getJSONObject(i)
+                    RemoteSession(
+                        id = item.getString("id"),
+                        number = item.optInt("number"),
+                        title = item.optString("title"),
+                        exited = item.optBoolean("exited"),
+                    )
+                }
+            }
+        }
+
+        private val JSON = "application/json".toMediaType()
+        private val OCTETS = "application/octet-stream".toMediaType()
+        private const val INPUT_ATTEMPTS = 5
+        private const val RETRY_DELAY_MS = 1000L
+        private const val MAX_RETRY_DELAY_MS = 5000L
     }
 }
