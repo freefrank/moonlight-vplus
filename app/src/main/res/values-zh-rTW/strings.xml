@@ -1383,4 +1383,5 @@
     <string name="terminal_end">結束</string>
     <string name="terminal_end_confirm">結束 %1$s？主機上的這個 shell 會結束。</string>
     <string name="terminal_left_running">終端機仍在主機上執行，再次開啟會回到這裡。</string>
+    <string name="terminal_leave">關閉終端機（Ctrl+Shift+Q）</string>
 </resources>

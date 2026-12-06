@@ -2733,4 +2733,5 @@ Tap again to replace it.</string>
     <string name="terminal_end">End</string>
     <string name="terminal_end_confirm">End %1$s? The shell on the host will end.</string>
     <string name="terminal_left_running">The shells keep running on the host. Open the terminal again to come back to them.</string>
+    <string name="terminal_leave">Close terminal (Ctrl+Shift+Q)</string>
 </resources>

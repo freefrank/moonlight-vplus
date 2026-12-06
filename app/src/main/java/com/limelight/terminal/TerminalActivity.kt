@@ -66,6 +66,7 @@ class TerminalActivity : ThemedActivity() {
     private lateinit var terminalView: TerminalView
     private lateinit var tabRow: LinearLayout
     private lateinit var tabScroll: HorizontalScrollView
+    private lateinit var topBar: LinearLayout
     private val tabs = mutableListOf<Tab>()
     private var current: Tab? = null
     private var client: okhttp3.OkHttpClient? = null
@@ -109,14 +110,23 @@ class TerminalActivity : ThemedActivity() {
         tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            addView(tabRow)
+        }
+        // Tabs scroll; the close button stays at the right edge.
+        topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(BAR_COLOR)
             visibility = View.GONE
-            addView(tabRow)
+            addView(tabScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(barButton("✕").apply {
+                contentDescription = getString(R.string.terminal_leave)
+                setOnClickListener { leave() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
-            addView(tabScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(terminalView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(buildExtraKeys(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -162,7 +172,7 @@ class TerminalActivity : ThemedActivity() {
         this.client = client
         this.baseUrl = url
         persistent = existing != null
-        tabScroll.visibility = View.VISIBLE
+        topBar.visibility = View.VISIBLE
         val running = existing.orEmpty().filter { !it.exited }
         if (running.isEmpty()) {
             newTab()
@@ -307,12 +317,14 @@ class TerminalActivity : ThemedActivity() {
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    override fun onBackPressed() = leave()
+
+    /** Back to the app list. Shells the host keeps stay running; otherwise ask before ending them. */
+    private fun leave() {
         val running = tabs.any { !it.finished }
         if (!running || persistent) {
             if (running) Toast.makeText(this, R.string.terminal_left_running, Toast.LENGTH_SHORT).show()
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
+            finish()
             return
         }
         val dialog = AlertDialog.Builder(this, R.style.AppDialogStyle)
@@ -541,6 +553,11 @@ class TerminalActivity : ThemedActivity() {
         override fun copyModeChanged(copyMode: Boolean) = Unit
 
         override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
+            // Ctrl+Shift+Q on a hardware keyboard leaves the terminal, like the ✕ button.
+            if (keyCode == KeyEvent.KEYCODE_Q && e.isCtrlPressed && e.isShiftPressed) {
+                leave()
+                return true
+            }
             val tab = current
             if (tab != null && tab.finished && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
                 closeTab(tab, endShell = false)
