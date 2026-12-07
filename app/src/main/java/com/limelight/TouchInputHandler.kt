@@ -210,8 +210,10 @@ class TouchInputHandler(private val game: Game) {
                 game.inputCaptureProvider.isCapturingActive(),
                 primaryButtonDown = event.buttonState and MotionEvent.BUTTON_PRIMARY != 0,
                 sendContacts = {
-                    if (game.inputCaptureProvider.isCapturingActive()) game.cursorServiceManager.onRawTouchpadInput()
-                    nonRootTouchpadHandler.handleMotionEvent(event, game.conn)
+                    nonRootTouchpadHandler.handleMotionEvent(event, game.conn).also { sent ->
+                        // Only raw contacts the host accepted mean the local cursor follows raw input.
+                        if (sent && game.inputCaptureProvider.isCapturingActive()) game.cursorServiceManager.onRawTouchpadInput()
+                    }
                 },
                 sendScroll = { sendMouseScroll(event) },
                 sendCancel = { nonRootTouchpadHandler.cancelAll(game.conn) }
